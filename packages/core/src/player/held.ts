@@ -34,3 +34,26 @@ export function heldItemMatrix(left: boolean, t: Transform | undefined, slim: bo
     scaling(tr.scale[0], tr.scale[1], tr.scale[2]),
   );
 }
+
+/**
+ * Minecraft's CustomHeadLayer chain for non-skull items worn on the head (same model space and conversion as
+ * heldItemMatrix). The head pivot is Minecraft's origin, so no bone translation:
+ *   to ours: translate(0, 1.5, 0) · scale(1, −1, −1)
+ *   head:    translate(0, −0.25, 0) · rotY(180°) · scale(0.625, −0.625, −0.625)
+ *   item:    translate(t/16) · rotX · rotY · rotZ · scale — `t` is the model's display.head (never mirrored)
+ */
+export function headItemMatrix(t: Transform | undefined): Mat4 {
+  const tr = t ?? { translation: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] };
+  return compose(
+    translation(0, 1.5, 0),
+    scaling(1, -1, -1),
+    translation(0, -0.25, 0),
+    rotationY(deg(180)),
+    scaling(0.625, -0.625, -0.625),
+    translation(tr.translation[0] / 16, tr.translation[1] / 16, tr.translation[2] / 16),
+    rotationX(deg(tr.rotation[0])),
+    rotationY(deg(tr.rotation[1])),
+    rotationZ(deg(tr.rotation[2])),
+    scaling(tr.scale[0], tr.scale[1], tr.scale[2]),
+  );
+}

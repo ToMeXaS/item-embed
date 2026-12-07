@@ -215,6 +215,41 @@ describe('renderPlayer armour textures', () => {
   });
 });
 
+describe('renderPlayer head items', () => {
+  const helmetParts = (mesh: Mesh) => mesh.parts.filter((p) => p.name.startsWith('helmet:'));
+
+  it('a 3D item model in the helmet slot is rendered on the head, not as an armour layer', () => {
+    const mesh = renderPlayer(full, { skin, slots: { helmet: { item: 'test:forest_helmet', components: { enchantments: { 'minecraft:protection': 1 } } } } });
+    expect(helmetParts(mesh)).toEqual([]);
+    expect(mesh.held.map((h) => [h.slot, h.bone])).toEqual([['helmet', 'head']]);
+    expect(mesh.held[0].mesh.item).toBe('test:forest_helmet');
+    expect(mesh.held[0].mesh.glint).toBe(true);
+    expect(mesh.held[0].matrix).toHaveLength(16);
+    expect(mesh.warnings).toEqual([]);
+  });
+
+  it('equippable{slot:head} without an asset puts the item itself on the head (carved pumpkin)', () => {
+    const mesh = renderPlayer(full, { skin, slots: { helmet: { item: 'test:mask', components: { equippable: { slot: 'minecraft:head' } } } } });
+    expect(helmetParts(mesh)).toEqual([]);
+    expect(mesh.held.map((h) => h.slot)).toEqual(['helmet']);
+    expect(mesh.warnings).toEqual([]);
+  });
+
+  it('an explicit equippable asset wins over the item model', () => {
+    const mesh = renderPlayer(full, { skin, slots: { helmet: { item: 'test:forest_helmet', components: { equippable: { slot: 'head', asset_id: 'test:forest' } } } } });
+    expect(helmetParts(mesh).map((p) => p.name)).toEqual(['helmet:humanoid:0:head']);
+    expect(mesh.held).toEqual([]);
+  });
+
+  it('special (skull) models in the helmet slot are skipped with a warning', () => {
+    const mesh = renderPlayer(full, { skin, slots: { helmet: { item: 'skeleton_skull', components: {} } } });
+    expect(helmetParts(mesh)).toEqual([]);
+    expect(mesh.held).toEqual([]);
+    expect(mesh.warnings.map((w) => w.code)).toEqual(['UNSUPPORTED_SPECIAL']);
+    expect(mesh.warnings[0].message).toMatch(/^helmet: /);
+  });
+});
+
 const hasEquipment = hasVanilla &&existsSync(`${VANILLA_DIR}/assets/minecraft/equipment`);
 
 describe.skipIf(!hasEquipment)('renderPlayer vanilla armour sweep', () => {

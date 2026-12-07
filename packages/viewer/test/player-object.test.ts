@@ -47,4 +47,13 @@ describe('buildPlayerObject', () => {
     expect(held.userData.glint).toBe(true);
     expect(held.children).toHaveLength(1); // the item object
   });
+
+  it('attaches a head item (helmet slot) by its matrix too', () => {
+    const withHead: PlayerMeshJson = { ...mesh, held: [...mesh.held, { slot: 'helmet', bone: 'head', matrix: [0.625, 0, 0, 0, 0, 0.625, 0, 0, 0, 0, 0.625, 0, 0, 1.75, 0, 1], mesh: itemMesh }] };
+    const r = buildPlayerObject(withHead, new THREE.Texture(), [new THREE.Texture(), new THREE.Texture()]);
+    const head = r.getObjectByName('held:helmet')!;
+    expect(head.parent).toBe(r);
+    expect(head.matrix.elements.slice(12, 15)).toEqual([0, 1.75, 0]);
+    expect(head.userData.glint).toBe(true);
+  });
 });

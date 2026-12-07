@@ -23,7 +23,8 @@ export interface ApiError {
 
 export type PlayerBone = 'head' | 'body' | 'arm_r' | 'arm_l' | 'leg_r' | 'leg_l' | 'wing_r' | 'wing_l';
 export interface PlayerPartJson { name: string; bone: PlayerBone; pivot: Vec3; quads: MeshQuad[]; glint: boolean }
-export interface HeldItemJson { slot: 'mainhand' | 'offhand'; bone: 'arm_r' | 'arm_l'; matrix: number[]; mesh: ItemMeshJson }
+/** A hand-held item, or an item model worn on the head (slot `helmet`, bone `head`). */
+export interface HeldItemJson { slot: 'mainhand' | 'offhand' | 'helmet'; bone: 'arm_r' | 'arm_l' | 'head'; matrix: number[]; mesh: ItemMeshJson }
 
 /** JSON body of GET /api/player/mesh. Part quads are in pixels (feet at y = 0); held matrices in block units. */
 export interface PlayerMeshJson {
