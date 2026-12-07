@@ -42,3 +42,14 @@ export function createGlint(geometry: THREE.BufferGeometry, texture: THREE.Textu
   mesh.renderOrder = 1;
   return { mesh, update: (seconds: number) => void (material.uniforms.time.value = seconds) };
 }
+
+/** Adds a glint overlay for each mesh child of `item`; returns the updaters to tick every frame. */
+export function addGlints(item: THREE.Object3D, glintTexture: THREE.Texture, atlas: THREE.Texture): { update(seconds: number): void }[] {
+  const updaters: { update(seconds: number): void }[] = [];
+  for (const child of [...item.children] as THREE.Mesh[]) {
+    const g = createGlint(child.geometry, glintTexture, atlas);
+    item.add(g.mesh);
+    updaters.push(g);
+  }
+  return updaters;
+}

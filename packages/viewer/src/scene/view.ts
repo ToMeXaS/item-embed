@@ -3,7 +3,8 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { DisplayContext, ItemMeshJson } from '@mcr/core/wire';
 import { buildItemObject } from './item-object';
 import { applyDisplay } from './display';
-import { createGlint } from './glint';
+import { addGlints } from './glint';
+import { buildItemLights } from './lights';
 import { disposeObject } from './dispose';
 
 export interface ViewOptions { bg: string; lighting: 'item' | 'studio'; autoRotate: number }
@@ -28,6 +29,7 @@ export class ItemView {
   private readonly displayRoot = new THREE.Group();
   private readonly clock = new THREE.Clock();
   private glints: { update(seconds: number): void }[] = [];
+  private guiLight: 'front' | 'side' = 'side';
   private frame = 0;
   private readonly resizeObserver: ResizeObserver;
 
@@ -67,30 +69,25 @@ export class ItemView {
       key.position.set(2, 3, 4);
       this.lights.add(key);
     } else {
-      // Minecraft's item lighting: two fixed directional lights plus ambient.
-      this.lights.add(new THREE.AmbientLight(0xffffff, 1.2));
-      for (const [x, y, z] of [[0.2, 1, -0.7], [-0.2, 1, 0.7]]) {
-        const light = new THREE.DirectionalLight(0xffffff, 1.2);
-        light.position.set(x, y, z);
-        this.lights.add(light);
-      }
+      this.lights.add(...buildItemLights(this.guiLight));
     }
   }
 
   async show(mesh: ItemMeshJson, display: DisplayContext | 'none', glint: GlintMode): Promise<void> {
     const atlas = await loadTexture(mesh.atlas.png);
     const item = buildItemObject(mesh, atlas);
-    this.glints = [];
+    let glints: { update(seconds: number): void }[] = [];
     const wantGlint = glint === 'on' || (glint === 'auto' && mesh.glint);
     if (wantGlint && mesh.glintTexture) {
       const glintTexture = await loadTexture(mesh.glintTexture);
-      for (const child of [...item.children] as THREE.Mesh[]) {
-        const g = createGlint(child.geometry, glintTexture, atlas);
-        item.add(g.mesh);
-        this.glints.push(g);
-      }
+      glints = addGlints(item, glintTexture, atlas);
     }
     this.clearItem();
+    this.glints = glints;
+    if (this.guiLight !== mesh.guiLight) {
+      this.guiLight = mesh.guiLight;
+      this.setOptions({});
+    }
     applyDisplay(this.displayRoot, display === 'none' ? undefined : mesh.display[display]);
     this.displayRoot.add(item);
   }
