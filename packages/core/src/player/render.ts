@@ -10,7 +10,7 @@ import { renderItem, toMeshQuads, type ItemMesh } from '../render';
 import { boxQuads } from './box';
 import { normalizeSkin, SKIN_TEXTURE } from './skin';
 import { armorPieces, bonePivots, skinParts, wingPieces, type ArmorSlot, type Bone, type PieceGeometry } from './model';
-import { equipmentExists, equipmentLayers, SLOT_LAYER_TYPES } from './equipment';
+import { equipmentExists, equipmentLayers, hasEquipmentLayers, SLOT_LAYER_TYPES } from './equipment';
 import { resolveEquipment } from './equippable';
 import { trimLayer } from './trims';
 import { handTransform, heldItemMatrix } from './held';
@@ -33,6 +33,11 @@ export interface PlayerMesh {
 const ARMOR_SLOTS: ArmorSlot[] = ['boots', 'leggings', 'chestplate', 'helmet'];
 /** Trims sit a hair outside the armour layer so they never z-fight with it. */
 const TRIM_INFLATE = 0.01;
+/**
+ * Humanoid, leggings and wings layers map UVs by the model's declared 64×32 texture size, whatever the image
+ * resolution (HD packs, the 16×16 missing-texture checkerboard).
+ */
+const equipmentRef = (id: string) => ({ id, width: 64, height: 32 });
 
 const hasGlint = (c: Components) => c.enchantment_glint_override ?? Object.keys(c.enchantments ?? {}).length > 0;
 
@@ -80,10 +85,11 @@ export function renderPlayer(pack: Pack, options: PlayerOptions): PlayerMesh {
     }
     const glint = hasGlint(entry.components);
     for (const type of SLOT_LAYER_TYPES[slot]) {
+      if (!hasEquipmentLayers(pack, assetId, type)) continue;
       const pieces: PieceGeometry[] = type === 'wings' ? wingPieces() : armorPieces(slot);
       equipmentLayers(pack, assetId, type, entry.components.dyed_color).forEach((layer, i) => {
-        const img = texture(layer.texture);
-        const ref = { id: layer.texture, width: img.width, height: img.height };
+        texture(layer.texture);
+        const ref = equipmentRef(layer.texture);
         for (const piece of pieces) {
           pending.push({ name: `${slot}:${type}:${i}:${piece.bone}`, bone: piece.bone, quads: piece.quads(ref, layer.tint), glint });
         }
@@ -92,7 +98,7 @@ export function renderPlayer(pack: Pack, options: PlayerOptions): PlayerMesh {
         const trim = trimLayer(pack, entry.components.trim, type, assetId, warnings);
         if (trim) {
           images.set(trim.id, trim.image);
-          const ref = { id: trim.id, width: trim.image.width, height: trim.image.height };
+          const ref = equipmentRef(trim.id);
           for (const piece of pieces) {
             pending.push({ name: `${slot}:trim:${piece.bone}`, bone: piece.bone, quads: piece.quads(ref, WHITE, TRIM_INFLATE), glint });
           }

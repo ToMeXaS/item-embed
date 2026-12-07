@@ -17,7 +17,7 @@ describe('boxQuads (Minecraft box unwrap)', () => {
     expect(uvRect(face(head, [-1, 0, 0]))).toEqual([0, 8, 8, 16]); // model's right side
     expect(uvRect(face(head, [1, 0, 0]))).toEqual([16, 8, 24, 16]); // model's left side
     expect(uvRect(face(head, [0, 1, 0]))).toEqual([8, 0, 16, 8]); // top
-    expect(uvRect(face(head, [0, -1, 0]))).toEqual([16, 0, 24, 8]); // bottom
+    expect(uvRect(face(head, [0, -1, 0]))).toEqual([16, 8, 24, 0]); // bottom: front edge on row v+d (vanilla)
   });
 
   it('places the box at its pixel coordinates and inflates without moving UVs', () => {

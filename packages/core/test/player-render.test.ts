@@ -11,7 +11,7 @@ const skin = { image: decodePng(makePng(64, 64, () => [200, 150, 120, 255])), sl
 const gen = (tex: string) => ({ parent: 'minecraft:item/generated', textures: { layer0: tex } });
 const item = (model: string) => ({ model: { type: 'minecraft:model', model } });
 
-const pack = fixturePack({
+const FILES: Record<string, unknown> = {
   [`${A}minecraft/models/item/generated.json`]: { parent: 'builtin/generated' },
   [`${A}minecraft/items/iron_chestplate.json`]: item('minecraft:item/iron_chestplate'),
   [`${A}minecraft/models/item/iron_chestplate.json`]: gen('minecraft:item/iron_chestplate'),
@@ -31,7 +31,8 @@ const pack = fixturePack({
   [`${A}nexo/textures/entity/equipment/humanoid/e676.png`]: makePng(64, 32, () => [40, 160, 40, 255]),
   [`${A}nexo/textures/entity/equipment/wings/wing.png`]: makePng(64, 32, () => [40, 100, 40, 255]),
   [`${A}minecraft/textures/misc/enchanted_glint_item.png`]: makePng(4, 4, () => [128, 0, 255, 255]),
-});
+};
+const pack = fixturePack(FILES);
 
 describe('renderPlayer', () => {
   it('renders 12 skin parts with absolute quads and bone pivots', () => {
@@ -85,7 +86,136 @@ describe('renderPlayer', () => {
   });
 });
 
-const hasEquipment = hasVanilla && existsSync(`${VANILLA_DIR}/assets/minecraft/equipment`);
+type Mesh = ReturnType<typeof renderPlayer>;
+interface Rect { u0: number; v0: number; u1: number; v1: number }
+
+/** UVs (atlas pixels) of every part whose name starts with `prefix`. */
+function partUvs(mesh: Mesh, prefix: string): [number, number][] {
+  const parts = mesh.parts.filter((p) => p.name.startsWith(prefix));
+  expect(parts.length, prefix).toBeGreaterThan(0);
+  const out: [number, number][] = [];
+  for (const p of parts) for (const q of p.quads) for (let i = 0; i < q.uvs.length; i += 2) out.push([q.uvs[i] * mesh.atlas.width, q.uvs[i + 1] * mesh.atlas.height]);
+  return out;
+}
+const bounds = (uvs: [number, number][]): Rect => ({
+  u0: Math.min(...uvs.map((p) => p[0])), v0: Math.min(...uvs.map((p) => p[1])),
+  u1: Math.max(...uvs.map((p) => p[0])), v1: Math.max(...uvs.map((p) => p[1])),
+});
+/** Pixel-edge bounding box of the atlas pixels with exactly this colour. */
+function colorRect(mesh: Mesh, rgb: [number, number, number]): Rect {
+  const img = decodePng(mesh.atlas.png);
+  const r: Rect = { u0: Infinity, v0: Infinity, u1: -Infinity, v1: -Infinity };
+  for (let y = 0; y < img.height; y++) {
+    for (let x = 0; x < img.width; x++) {
+      const o = (y * img.width + x) * 4;
+      if (img.data[o] !== rgb[0] || img.data[o + 1] !== rgb[1] || img.data[o + 2] !== rgb[2] || img.data[o + 3] === 0) continue;
+      r.u0 = Math.min(r.u0, x); r.v0 = Math.min(r.v0, y); r.u1 = Math.max(r.u1, x + 1); r.v1 = Math.max(r.v1, y + 1);
+    }
+  }
+  return r;
+}
+const expectInside = (b: Rect, r: Rect) => {
+  expect(b.u0).toBeGreaterThanOrEqual(r.u0 - 1e-6);
+  expect(b.v0).toBeGreaterThanOrEqual(r.v0 - 1e-6);
+  expect(b.u1).toBeLessThanOrEqual(r.u1 + 1e-6);
+  expect(b.v1).toBeLessThanOrEqual(r.v1 + 1e-6);
+};
+const without = (files: Record<string, unknown>, key: string) => Object.fromEntries(Object.entries(files).filter(([k]) => k !== key));
+
+const IRON_PNG = `${A}minecraft/textures/entity/equipment/humanoid/iron.png`;
+const ironChest = { chestplate: { item: 'iron_chestplate', components: {} } };
+const elementsModel = (tex: string, display: Record<string, unknown> = {}) => ({
+  textures: { all: tex },
+  elements: [{ from: [0, 0, 0], to: [16, 16, 16], faces: { north: { texture: '#all' }, south: { texture: '#all' } } }],
+  display,
+});
+
+const EXTRA: Record<string, unknown> = {
+  // trims
+  [`${A}minecraft/textures/trims/entity/humanoid/coast.png`]: makePng(64, 32, () => [10, 10, 10, 255]),
+  [`${A}minecraft/textures/trims/entity/humanoid_leggings/coast.png`]: makePng(64, 32, () => [10, 10, 10, 255]),
+  [`${A}minecraft/textures/trims/color_palettes/trim_palette.png`]: makePng(8, 1, (x) => [10 + x, 10, 10, 255]),
+  [`${A}minecraft/textures/trims/color_palettes/gold.png`]: makePng(8, 1, () => [250, 200, 0, 255]),
+  // an asset with only a humanoid layer (no humanoid_leggings): worn as leggings it draws nothing, trims included
+  [`${A}test/items/hood_leggings.json`]: item('nexo:1beb'),
+  [`${A}test/equipment/hood.json`]: { layers: { humanoid: [{ texture: 'minecraft:iron' }] } },
+  // dyeable leather
+  [`${A}minecraft/items/leather_chestplate.json`]: item('nexo:1beb'),
+  [`${A}minecraft/equipment/leather.json`]: { layers: { humanoid: [{ texture: 'minecraft:iron', dyeable: { color_when_undyed: -6265536 } }, { texture: 'minecraft:iron' }] } },
+  // chestplate asset with both humanoid and wings layers
+  [`${A}test/items/both_chestplate.json`]: item('nexo:1beb'),
+  [`${A}test/equipment/both.json`]: { layers: { humanoid: [{ texture: 'minecraft:iron' }], wings: [{ texture: 'nexo:wing' }] } },
+  [`${A}minecraft/textures/entity/equipment/wings/wing.png`]: makePng(64, 32, () => [40, 100, 40, 255]),
+  // head items: a 3D (elements) helmet whose naming convention also matches an equipment asset
+  [`${A}test/items/forest_helmet.json`]: item('test:item/forest_helmet'),
+  [`${A}test/models/item/forest_helmet.json`]: elementsModel('test:block/leaf', { head: { translation: [0, 4.75, 0], scale: [1.59, 1.59, 1.59] } }),
+  [`${A}test/textures/block/leaf.png`]: makePng(16, 16, () => [30, 140, 30, 255]),
+  [`${A}test/equipment/forest.json`]: { layers: { humanoid: [{ texture: 'minecraft:iron' }] } },
+  // a flat item worn via equippable{slot:head} without an asset (carved-pumpkin style)
+  [`${A}test/items/mask.json`]: item('test:item/mask'),
+  [`${A}test/models/item/mask.json`]: gen('test:item/mask'),
+  [`${A}test/textures/item/mask.png`]: makePng(2, 2, () => [90, 90, 90, 255]),
+  // a special-model head (skull)
+  [`${A}minecraft/items/skeleton_skull.json`]: { model: { type: 'minecraft:special', base: 'minecraft:item/generated', model: { type: 'minecraft:head', kind: 'skeleton' } } },
+};
+const full = fixturePack({ ...FILES, ...EXTRA });
+
+describe('renderPlayer armour textures', () => {
+  it('scales equipment UVs by the 64×32 model size, whatever the texture resolution', () => {
+    const sd = renderPlayer(pack, { skin, slots: ironChest });
+    const hdPack = fixturePack({ ...FILES, [IRON_PNG]: makePng(128, 64, () => [221, 221, 221, 255]) });
+    const hd = renderPlayer(hdPack, { skin, slots: ironChest });
+    const a = bounds(partUvs(sd, 'chestplate:humanoid:0:'));
+    const b = bounds(partUvs(hd, 'chestplate:humanoid:0:'));
+    expect(b.u1 - b.u0).toBeCloseTo(2 * (a.u1 - a.u0), 6);
+    expect(b.v1 - b.v0).toBeCloseTo(2 * (a.v1 - a.v0), 6);
+    expectInside(a, colorRect(sd, [220, 220, 220]));
+    expectInside(b, colorRect(hd, [221, 221, 221]));
+  });
+
+  it('a missing equipment texture shows the checkerboard with UVs inside its atlas rect', () => {
+    const mesh = renderPlayer(fixturePack(without(FILES, IRON_PNG)), { skin, slots: ironChest });
+    expect(mesh.warnings.map((w) => w.code)).toEqual(['MISSING_TEXTURE']);
+    const uvs = partUvs(mesh, 'chestplate:humanoid:0:');
+    for (const [u, v] of uvs) {
+      expect(u / mesh.atlas.width).toBeGreaterThanOrEqual(0);
+      expect(u / mesh.atlas.width).toBeLessThanOrEqual(1);
+      expect(v / mesh.atlas.height).toBeGreaterThanOrEqual(0);
+      expect(v / mesh.atlas.height).toBeLessThanOrEqual(1);
+    }
+    const checker = colorRect(mesh, [248, 0, 248]);
+    expect([checker.u1 - checker.u0, checker.v1 - checker.v0]).toEqual([16, 16]);
+    expectInside(bounds(uvs), checker);
+  });
+
+  it('draws trims with UVs inside the recoloured trim texture', () => {
+    const mesh = renderPlayer(full, { skin, slots: { chestplate: { item: 'iron_chestplate', components: { trim: { material: 'minecraft:gold', pattern: 'minecraft:coast' } } } } });
+    expect(mesh.warnings).toEqual([]);
+    expect(mesh.parts.filter((p) => p.name.startsWith('chestplate:trim:')).map((p) => p.bone)).toEqual(['body', 'arm_r', 'arm_l']);
+    expectInside(bounds(partUvs(mesh, 'chestplate:trim:')), colorRect(mesh, [250, 200, 0]));
+  });
+
+  it('draws trims only when the asset has layers of that type', () => {
+    const mesh = renderPlayer(full, { skin, slots: { leggings: { item: 'test:hood_leggings', components: { trim: { material: 'minecraft:gold', pattern: 'minecraft:coast' } } } } });
+    expect(mesh.parts.some((p) => p.name.startsWith('leggings:'))).toBe(false);
+    expect(mesh.warnings).toEqual([]);
+  });
+
+  it('dyed_color tints dyeable layers only', () => {
+    const mesh = renderPlayer(full, { skin, slots: { chestplate: { item: 'leather_chestplate', components: { dyed_color: 0x3366ff } } } });
+    const tints = (name: string) => [...new Set(mesh.parts.find((p) => p.name === name)!.quads.map((q) => q.tint))];
+    expect(tints('chestplate:humanoid:0:body')).toEqual([0x3366ff]);
+    expect(tints('chestplate:humanoid:1:body')).toEqual([0xffffff]);
+  });
+
+  it('a chestplate asset with humanoid and wings layers renders both', () => {
+    const mesh = renderPlayer(full, { skin, slots: { chestplate: { item: 'test:both_chestplate', components: {} } } });
+    const names = mesh.parts.map((p) => p.name).filter((n) => n.startsWith('chestplate:'));
+    expect(names).toEqual(['chestplate:humanoid:0:body', 'chestplate:humanoid:0:arm_r', 'chestplate:humanoid:0:arm_l', 'chestplate:wings:0:wing_l', 'chestplate:wings:0:wing_r']);
+  });
+});
+
+const hasEquipment = hasVanilla &&existsSync(`${VANILLA_DIR}/assets/minecraft/equipment`);
 
 describe.skipIf(!hasEquipment)('renderPlayer vanilla armour sweep', () => {
   it('every vanilla helmet/chestplate/leggings/boots + turtle helmet + elytra is worn without warnings', () => {

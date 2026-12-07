@@ -9,9 +9,9 @@ type Rect = [number, number, number, number];
 
 /**
  * Minecraft's box UV unwrap for texture offset (u, v) and size (w, h, d):
- *   top (u+d, v) w×d · bottom (u+d+w, v) w×d
+ *   top (u+d, v) w×d · bottom (u+d+w, v) w×d, V flipped (its front edge is on row v+d, as in ModelPart.Cube)
  *   right side (u, v+d) d×h · front (u+d, v+d) w×h · left side (u+d+w, v+d) d×h · back (u+2d+w, v+d) w×h
- * With our face-corner order (TL, TR, BR, BL seen from outside) every region maps unflipped.
+ * With our face-corner order (TL, TR, BR, BL seen from outside) every other region maps unflipped.
  * Inflation grows the box but never moves UVs; mirror swaps the side regions and flips U.
  */
 export function boxQuads(box: BoxSpec, tex: TextureRef, tint: number = WHITE): Quad[] {
@@ -22,7 +22,7 @@ export function boxQuads(box: BoxSpec, tex: TextureRef, tint: number = WHITE): Q
   const to: Vec3 = [box.from[0] + w + g, box.from[1] + h + g, box.from[2] + d + g];
   const rects: Record<FaceName, Rect> = {
     up: [u + d, v, u + d + w, v + d],
-    down: [u + d + w, v, u + d + 2 * w, v + d],
+    down: [u + d + w, v + d, u + d + 2 * w, v],
     west: [u, v + d, u + d, v + d + h],
     south: [u + d, v + d, u + d + w, v + d + h],
     east: [u + d + w, v + d, u + 2 * d + w, v + d + h],
