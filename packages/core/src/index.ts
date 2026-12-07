@@ -12,3 +12,4 @@ export * from './geometry';
 export * from './generated';
 export * from './evaluator';
 export * from './tints';
+export * from './render';
