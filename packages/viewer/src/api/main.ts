@@ -1,4 +1,4 @@
-export {};
+import { itemOptions, pickItemForPack } from './pack-items';
 
 const form = document.getElementById('controls') as HTMLFormElement;
 const frame = document.getElementById('frame') as HTMLIFrameElement;
@@ -7,6 +7,8 @@ const quick = document.getElementById('quick-snippet')!;
 const log = document.getElementById('log')!;
 const shot = document.getElementById('shot') as HTMLImageElement;
 const items = document.getElementById('items') as HTMLDataListElement;
+const packSelect = document.getElementById('pack') as HTMLSelectElement;
+const itemInput = form.elements.namedItem('item') as HTMLInputElement;
 
 const origin = location.origin;
 quick.textContent = `<iframe src="${origin}/embed/?item=diamond_sword" width="320" height="320" style="border:0"></iframe>`;
@@ -14,6 +16,8 @@ quick.textContent = `<iframe src="${origin}/embed/?item=diamond_sword" width="32
 function embedUrl(): string {
   const data = new FormData(form);
   const q = new URLSearchParams();
+  const pack = String(data.get('pack') ?? 'vanilla');
+  if (pack !== 'vanilla') q.set('pack', pack);
   for (const key of ['item', 'components', 'display', 'bg', 'glint', 'auto_rotate']) {
     const value = String(data.get(key) ?? '').trim();
     if (value) q.set(key, value);
@@ -60,9 +64,33 @@ window.addEventListener('message', (event) => {
   }
 });
 
-fetch('/api/items')
-  .then((r) => r.json())
-  .then((body: { items: string[] }) => items.replaceChildren(...body.items.map((id) => new Option(id.replace(/^minecraft:/, '')))))
-  .catch(() => {});
+/** Loads the pack's item list into the autocomplete; when switching packs, picks an item that exists there. */
+async function loadItems(pack: string, pickItem: boolean): Promise<void> {
+  try {
+    const body = (await (await fetch(`/api/items?pack=${encodeURIComponent(pack)}`)).json()) as { items: string[] };
+    if (packSelect.value !== pack) return; // the user switched packs again meanwhile
+    items.replaceChildren(...itemOptions(body.items).map((id) => new Option(id)));
+    if (pickItem) itemInput.value = pickItemForPack(itemInput.value.trim(), body.items);
+  } catch {
+    // autocomplete is a convenience; the playground still works without it
+  }
+}
 
-update();
+packSelect.addEventListener('change', async () => {
+  await loadItems(packSelect.value, true);
+  clearTimeout(timer);
+  update();
+});
+
+async function init(): Promise<void> {
+  try {
+    const { packs } = (await (await fetch('/api/packs')).json()) as { packs: string[] };
+    packSelect.replaceChildren(...packs.map((id) => new Option(id)));
+  } catch {
+    // keep the static "vanilla" option
+  }
+  await loadItems(packSelect.value, false);
+  update();
+}
+
+void init();

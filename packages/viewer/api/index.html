@@ -23,6 +23,7 @@
       <h2>Playground</h2>
       <div class="playground">
         <form id="controls">
+          <label>Pack <select name="pack" id="pack"><option>vanilla</option></select></label>
           <label>Item <input name="item" value="diamond_sword" list="items" autocomplete="off" /></label>
           <datalist id="items"></datalist>
           <label>Components <input name="components" placeholder="{enchantments:{sharpness:5}}" /></label>
@@ -101,7 +102,8 @@
         <li>Rendering follows Minecraft 1.21.11 item definitions (<code>assets/*/items/*.json</code>), including <code>custom_model_data</code> and <code>item_model</code> from server resource packs.</li>
         <li>Special models (player heads, banners, shields, chests, beds…) show a placeholder cube for now and report <code>UNSUPPORTED_SPECIAL</code> in <code>warnings</code>.</li>
         <li>Animated textures show their first frame.</li>
-        <li>The raw mesh is available at <code>GET /api/item/&lt;id&gt;/mesh</code>; the item list at <code>GET /api/items?pack=…</code>.</li>
+        <li>The raw mesh is available at <code>GET /api/item/&lt;id&gt;/mesh</code>; the item list at <code>GET /api/items?pack=…</code>; registered packs at <code>GET /api/packs</code>.</li>
+        <li>Custom resource packs (e.g. a Nexo pack) are registered by the server operator and selected with <code>pack=&lt;id&gt;</code>; their items use their own namespace, e.g. <code>pack=nexo&amp;item=nexo:sofa</code>.</li>
       </ul>
     </section>
   </main>

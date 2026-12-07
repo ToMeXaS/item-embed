@@ -61,6 +61,15 @@ describe('GET /api/item/:id/mesh', () => {
   });
 });
 
+describe('GET /api/packs', () => {
+  it('lists registered pack ids, vanilla first', async () => {
+    const res = await app().inject('/api/packs');
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['access-control-allow-origin']).toBe('*');
+    expect(res.json()).toEqual({ packs: ['vanilla', 'myserver'] });
+  });
+});
+
 describe('GET /api/items', () => {
   it('lists item ids in a pack', async () => {
     const res = await app().inject('/api/items?pack=myserver');

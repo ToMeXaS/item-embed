@@ -71,6 +71,8 @@ export function buildApp({ registry, viewerDir, cacheSize = 500 }: AppOptions): 
     return reply.type('application/json').send(entry.body);
   });
 
+  app.get('/api/packs', async () => ({ packs: registry.ids() }));
+
   app.get('/api/items', async (req) => {
     const q = req.query as Record<string, unknown>;
     const pack = registry.get(first(q.pack) ?? 'vanilla');
