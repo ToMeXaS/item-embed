@@ -83,4 +83,22 @@ describe('static viewer wiring', () => {
     expect(api.body).toContain('api');
     expect((await a.inject('/embed/')).statusCode).toBe(200);
   });
+
+  it('uses the first value of a repeated query param instead of failing with 500', async () => {
+    const res = await app().inject('/api/item/stick/mesh?components=%7Bdamage%3A1%7D&components=zzz');
+    expect(res.statusCode).toBe(200);
+    const bad = await app().inject('/api/item/stick/mesh?components=zzz&components=%7Bdamage%3A1%7D');
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json<ApiError>().code).toBe('BAD_COMPONENTS');
+  });
+
+  it('maps framework 4xx errors and unknown routes to JSON 4xx, not 500', async () => {
+    const malformed = await app().inject('/api/item/%E0%A4%A/mesh');
+    expect(malformed.statusCode).toBeGreaterThanOrEqual(400);
+    expect(malformed.statusCode).toBeLessThan(500);
+    expect(malformed.json<{ code: string }>().code).toBe('BAD_REQUEST');
+    const unknown = await app().inject('/api/nope');
+    expect(unknown.statusCode).toBe(404);
+    expect(unknown.json<{ code: string }>()).toEqual({ code: 'NOT_FOUND', message: 'not found' });
+  });
 });

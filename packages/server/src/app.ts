@@ -1,4 +1,4 @@
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { LRUCache } from 'lru-cache';
 import { createHash } from 'node:crypto';
@@ -14,17 +14,37 @@ export interface AppOptions { registry: PackRegistry; viewerDir?: string; cacheS
 const STATUS: Record<ErrorCode, number> = {
   UNKNOWN_ITEM: 404, PACK_NOT_FOUND: 404, BAD_COMPONENTS: 400, UNSUPPORTED_SPECIAL: 422, INTERNAL: 500,
 };
+/** Fastify can deliver a repeated query param as an array; use the first string value. */
+function first(v: unknown): string | undefined {
+  const x = Array.isArray(v) ? v[0] : v;
+  return typeof x === 'string' ? x : undefined;
+}
 const ITEMS_JSON = /^assets\/([^/]+)\/items\/(.+)\.json$/;
 
 export function buildApp({ registry, viewerDir, cacheSize = 500 }: AppOptions): FastifyInstance {
-  const app = Fastify({ logger: process.env.NODE_ENV !== 'test' && !process.env.VITEST });
+  const app = Fastify({
+    logger: process.env.NODE_ENV !== 'test' && !process.env.VITEST,
+    // Errors raised before routing (e.g. malformed URL) bypass setErrorHandler.
+    frameworkErrors: (err, _req, reply) => {
+      void (reply as FastifyReply).code(400).type('application/json').send(JSON.stringify({ code: 'BAD_REQUEST', message: 'bad request' }));
+    },
+  });
   const cache = new LRUCache<string, { etag: string; body: string }>({ max: cacheSize });
 
-  app.setErrorHandler((err, _req, reply) => {
-    if (err instanceof RenderError) return reply.status(STATUS[err.code]).send({ code: err.code, message: err.message });
+  app.setErrorHandler((err: Error, _req, reply) => {
+    if (err instanceof RenderError) {
+      if (err.code === 'INTERNAL') app.log.error(err);
+      return reply.status(STATUS[err.code]).send({ code: err.code, message: err.message });
+    }
+    const status = (err as { statusCode?: unknown }).statusCode;
+    if (typeof status === 'number' && status >= 400 && status < 500) {
+      return reply.status(status).send({ code: 'BAD_REQUEST', message: err.message });
+    }
     app.log.error(err);
     return reply.status(500).send({ code: 'INTERNAL', message: 'internal error' });
   });
+
+  app.setNotFoundHandler((_req, reply) => reply.status(404).send({ code: 'NOT_FOUND', message: 'not found' }));
 
   app.addHook('onSend', async (req, reply) => {
     if (req.url.startsWith('/api/')) reply.header('access-control-allow-origin', '*');
@@ -32,11 +52,12 @@ export function buildApp({ registry, viewerDir, cacheSize = 500 }: AppOptions): 
 
   app.get('/api/item/:id/mesh', async (req, reply) => {
     const { id } = req.params as { id: string };
-    const q = req.query as Record<string, string | undefined>;
-    const pack = registry.get(q.pack ?? 'vanilla');
-    const components = parseComponents(q.components);
-    const display: DisplayContext = (DISPLAY_CONTEXTS as readonly string[]).includes(q.display ?? '') ? (q.display as DisplayContext) : 'gui';
-    const use = Math.min(1, Math.max(0, Number(q.use) || 0));
+    const q = req.query as Record<string, unknown>;
+    const pack = registry.get(first(q.pack) ?? 'vanilla');
+    const components = parseComponents(first(q.components));
+    const displayParam = first(q.display) ?? '';
+    const display: DisplayContext = (DISPLAY_CONTEXTS as readonly string[]).includes(displayParam) ? (displayParam as DisplayContext) : 'gui';
+    const use = Math.min(1, Math.max(0, Number(first(q.use)) || 0));
     const key = canonicalKey({ pack: pack.id, hash: pack.hash, id: withNs(id), components, display, use });
 
     let entry = cache.get(key);
@@ -51,8 +72,8 @@ export function buildApp({ registry, viewerDir, cacheSize = 500 }: AppOptions): 
   });
 
   app.get('/api/items', async (req) => {
-    const q = req.query as Record<string, string | undefined>;
-    const pack = registry.get(q.pack ?? 'vanilla');
+    const q = req.query as Record<string, unknown>;
+    const pack = registry.get(first(q.pack) ?? 'vanilla');
     const items = pack
       .list('assets/')
       .map((p) => ITEMS_JSON.exec(p))
