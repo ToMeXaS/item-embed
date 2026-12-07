@@ -63,3 +63,40 @@ describe('elementQuads', () => {
     close(q.positions[1], [16, 16, 0]);
   });
 });
+
+describe('elementQuads — multi-axis rotation ({origin, x, y, z}, newer model format used by Nexo/Blockbench)', () => {
+  const south = (rotation: unknown): ModelElement =>
+    ({ from: [8, 0, 8], to: [16, 16, 8], rotation, faces: { south: { texture: 't' } } }) as ModelElement;
+
+  it('all-zero angles leave the element untouched (this collapsed every vertex to 0 before)', () => {
+    const [plain] = elementQuads(south(undefined), []);
+    const [q] = elementQuads(south({ origin: [7, 0, 7.5], x: 0, y: 0, z: 0 }), []);
+    q.positions.forEach((p, i) => close(p, plain.positions[i]));
+    close(q.normal, [0, 0, 1]);
+  });
+
+  it('a single axis matches the legacy {axis, angle} form', () => {
+    const [legacy] = elementQuads(south({ origin: [8, 8, 8], axis: 'y', angle: 90 }), []);
+    const [multi] = elementQuads(south({ origin: [8, 8, 8], y: 90 }), []);
+    multi.positions.forEach((p, i) => close(p, legacy.positions[i]));
+    close(multi.normal, legacy.normal);
+  });
+
+  it('several axes compose as X·Y·Z (Z applied first, then Y, then X)', () => {
+    const [q] = elementQuads(south({ origin: [8, 8, 8], x: 90, y: 90 }), []);
+    // TR (16,16,8): local (8,8,0) → Ry90 → (0,8,-8) → Rx90 → (0,8,8) → +origin (8,16,16)
+    close(q.positions[1], [8, 16, 16]);
+    // south normal (0,0,1) → Ry90 → (1,0,0) → Rx90 → (1,0,0)
+    close(q.normal, [1, 0, 0]);
+  });
+
+  it('single-axis rescale applies to the multi-axis form too', () => {
+    const [q] = elementQuads({ from: [0, 0, 8], to: [16, 16, 8], rotation: { origin: [8, 8, 8], y: 45, rescale: true }, faces: { south: { texture: 't' } } } as ModelElement, []);
+    close(q.positions[1], [16, 16, 0]);
+  });
+
+  it('non-numeric angles are treated as 0 and never produce NaN', () => {
+    const [q] = elementQuads(south({ origin: [8, 8, 8], x: 'a', y: null }), []);
+    expect(q.positions.flat().every(Number.isFinite)).toBe(true);
+  });
+});

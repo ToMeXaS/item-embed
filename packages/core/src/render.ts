@@ -30,6 +30,11 @@ function placeholderQuads(): Quad[] {
   return elementQuads({ from: [4, 4, 4], to: [12, 12, 12], faces: PLACEHOLDER_FACES }, []);
 }
 
+/** Malformed pack JSON can yield NaN, which JSON-serializes to null and silently collapses faces to the origin. */
+function isFiniteQuad(q: Quad): boolean {
+  return [...q.positions.flat(), ...q.uvs.flat(), ...q.normal].every(Number.isFinite);
+}
+
 export function renderItem(pack: Pack, itemId: string, options: RenderOptions = {}): ItemMesh {
   const ctx: EvalContext = {
     components: options.components ?? {},
@@ -73,9 +78,17 @@ export function renderItem(pack: Pack, itemId: string, options: RenderOptions = 
       }
       quads.push(...generatedQuads(layers));
     } else {
+      let dropped = 0;
       for (const q of modelQuads(model, tints)) {
+        if (!isFiniteQuad(q)) {
+          dropped++;
+          continue;
+        }
         image(q.texture);
         quads.push(q);
+      }
+      if (dropped > 0) {
+        warnings.push({ code: 'INVALID_GEOMETRY', message: `dropped ${dropped} face(s) with non-numeric geometry in ${model.id}` });
       }
     }
   }

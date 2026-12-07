@@ -64,13 +64,31 @@ function rotate(p: Vec3, axis: 'x' | 'y' | 'z', rad: number): Vec3 {
   return [x * c - y * s, x * s + y * c, z];
 }
 
-function rotatePoint(p: Vec3, r: ElementRotation): Vec3 {
-  const rad = (r.angle * Math.PI) / 180;
+type Axis = 'x' | 'y' | 'z';
+interface RotationStep { axis: Axis; rad: number }
+
+const toRad = (deg: unknown) => (typeof deg === 'number' && Number.isFinite(deg) ? (deg * Math.PI) / 180 : 0);
+
+/**
+ * Normalizes both rotation formats into the order the steps are applied to a vector.
+ * Multi-axis rotations compose as X·Y·Z (like display transforms), so Z is applied first, then Y, then X.
+ */
+function rotationSteps(r: ElementRotation): RotationStep[] {
+  if (r.axis === 'x' || r.axis === 'y' || r.axis === 'z') return [{ axis: r.axis, rad: toRad(r.angle) }];
+  return (['z', 'y', 'x'] as const).map((axis) => ({ axis, rad: toRad(r[axis]) })).filter((s) => s.rad !== 0);
+}
+
+function rotateSteps(v: Vec3, steps: RotationStep[]): Vec3 {
+  return steps.reduce((acc, s) => rotate(acc, s.axis, s.rad), v);
+}
+
+function rotatePoint(p: Vec3, r: ElementRotation, steps: RotationStep[]): Vec3 {
   const local: Vec3 = [p[0] - r.origin[0], p[1] - r.origin[1], p[2] - r.origin[2]];
-  const out = rotate(local, r.axis, rad);
-  if (r.rescale) {
-    const k = 1 / Math.cos(Math.abs(rad));
-    const axisIndex = { x: 0, y: 1, z: 2 }[r.axis];
+  const out = rotateSteps(local, steps);
+  // Rescale is defined for a single rotation axis (Minecraft's 22.5°/45° stretch); multi-axis rotations skip it.
+  if (r.rescale && steps.length === 1) {
+    const k = 1 / Math.cos(Math.abs(steps[0].rad));
+    const axisIndex = { x: 0, y: 1, z: 2 }[steps[0].axis];
     for (let i = 0; i < 3; i++) if (i !== axisIndex) out[i] *= k;
   }
   return [out[0] + r.origin[0], out[1] + r.origin[1], out[2] + r.origin[2]];
@@ -86,8 +104,9 @@ export function elementQuads(el: ModelElement, tints: number[]): Quad[] {
     const quad = makeQuad(face, el.from, el.to, uv, f.texture, tint, el.shade ?? true, f.rotation ?? 0);
     if (el.rotation) {
       const r = el.rotation;
-      quad.positions = quad.positions.map((p) => rotatePoint(p, r)) as Quad['positions'];
-      quad.normal = rotate(quad.normal, r.axis, (r.angle * Math.PI) / 180);
+      const steps = rotationSteps(r);
+      quad.positions = quad.positions.map((p) => rotatePoint(p, r, steps)) as Quad['positions'];
+      quad.normal = rotateSteps(quad.normal, steps);
     }
     quads.push(quad);
   }

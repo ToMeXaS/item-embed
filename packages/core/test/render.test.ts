@@ -10,6 +10,8 @@ const pack = fixturePack({
   [`${A}items/tinted.json`]: { model: { type: 'minecraft:model', model: 'item/stick', tints: [{ type: 'minecraft:dye', default: 0x00ff00 }] } },
   [`${A}items/block.json`]: { model: { type: 'minecraft:model', model: 'block/box' } },
   [`${A}items/head.json`]: { model: { type: 'minecraft:special', base: 'item/x', model: { type: 'minecraft:head' } } },
+  [`${A}items/broken_geo.json`]: { model: { type: 'minecraft:model', model: 'block/broken_geo' } },
+  [`${A}models/block/broken_geo.json`]: { textures: { all: 'block/box' }, elements: [{ from: [0, 'x', 0], to: [16, 16, 16], faces: { north: { texture: '#all' } } }, { from: [0, 0, 0], to: [16, 16, 16], faces: { south: { texture: '#all' } } }] },
   [`${A}items/ghost.json`]: { model: { type: 'minecraft:model', model: 'item/ghost' } },
   [`${A}models/item/generated.json`]: { parent: 'builtin/generated', gui_light: 'front' },
   [`${A}models/item/stick.json`]: { parent: 'item/generated', textures: { layer0: 'item/stick' }, display: { gui: { scale: [2, 2, 2] } } },
@@ -46,6 +48,13 @@ describe('renderItem', () => {
     const mesh = renderItem(pack, 'block');
     expect(mesh.quads).toHaveLength(2);
     expect(mesh.warnings).toEqual([{ code: 'MISSING_TEXTURE', message: 'missing texture minecraft:block/box' }]);
+  });
+
+  it('drops quads with non-finite geometry and warns (never ships NaN as invisible zeros)', () => {
+    const mesh = renderItem(pack, 'broken_geo');
+    expect(mesh.quads).toHaveLength(1);
+    expect(mesh.quads.every((q) => [...q.positions, ...q.uvs, ...q.normal].every(Number.isFinite))).toBe(true);
+    expect(mesh.warnings.map((w) => w.code)).toContain('INVALID_GEOMETRY');
   });
 
   it('glint from enchantments or override', () => {
