@@ -28,6 +28,14 @@ pnpm e2e                # browser smoke test
 - No translucency pass.
 - Lefthand display contexts fall back to identity when the model does not define them.
 - Packs listed in `packs.json` must list parents before children.
+- Player view:
+  - No poses, capes or animal armour.
+  - The arm is not raised when holding an item.
+  - Held and head items are attached to the player root by a full matrix, not to their bone (future poses must re-parent them).
+  - Skulls and player heads in the helmet slot are not rendered (`UNSUPPORTED_SPECIAL` warning).
+  - Vanilla also puts flat (`item/generated`) items on the head; here a flat helmet-slot item shows only via an explicit `equippable` or the vanilla armour table / naming convention.
+  - Legacy 64×32 skins: the solid hat area is not cleared.
+  - Skin image fetches are not concurrency-limited (Mojang API lookups are).
 
 ## Resource packs
 
@@ -42,8 +50,9 @@ See `packs/README.md`. Select one in an embed with `?pack=<id>`.
 - `skin`: username, UUID or a skin URL on an allowed host (`textures.minecraft.net`; add hosts with `SKIN_HOSTS=host1,host2`). Falls back to Steve/Alex with a `SKIN_FALLBACK` warning.
 - Slots: `helmet`, `chestplate` (incl. elytra), `leggings`, `boots`, `mainhand`, `offhand`; per-slot `<slot>_components` (trims, dye, enchantments, `equippable`).
 - Custom packs: `<ns>:<name>_<slot>` wears equipment asset `<ns>:<name>` (Nexo's convention), or pass `equippable:{slot:"chest",asset_id:"<ns>:<id>"}`.
+- Helmet slot: a 3D item model (with elements), or `equippable:{slot:"head"}` without `asset_id` (like a carved pumpkin), is worn as the item itself on the head; an explicit `asset_id` always wears the armour layer.
 - Raw mesh: `GET /api/player/mesh` with the same params.
-- Not yet: poses, capes, animal armour.
+- Not yet: poses, capes, animal armour (see Known limitations).
 
 ## Docker
 
