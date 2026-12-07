@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { DisplayContext, ItemMeshJson } from '@mcr/core/wire';
+import type { DisplayContext, ItemMeshJson, PlayerMeshJson } from '@mcr/core/wire';
 import { buildItemObject } from './item-object';
+import { buildPlayerObject } from './player-object';
 import { applyDisplay } from './display';
 import { addGlints } from './glint';
 import { buildItemLights } from './lights';
@@ -30,6 +31,7 @@ export class ItemView {
   private readonly clock = new THREE.Clock();
   private glints: { update(seconds: number): void }[] = [];
   private guiLight: 'front' | 'side' = 'side';
+  private mode: 'item' | 'player' = 'item';
   private frame = 0;
   private readonly resizeObserver: ResizeObserver;
 
@@ -90,10 +92,43 @@ export class ItemView {
     }
     applyDisplay(this.displayRoot, display === 'none' ? undefined : mesh.display[display]);
     this.displayRoot.add(item);
+    if (this.mode === 'player') {
+      this.mode = 'item';
+      this.resetView();
+    }
+  }
+
+  async showPlayer(mesh: PlayerMeshJson, glint: GlintMode): Promise<void> {
+    const atlas = await loadTexture(mesh.atlas.png);
+    const heldAtlases = await Promise.all(mesh.held.map((h) => loadTexture(h.mesh.atlas.png)));
+    const player = buildPlayerObject(mesh, atlas, heldAtlases);
+    let glints: { update(seconds: number): void }[] = [];
+    if (glint !== 'off' && mesh.glintTexture) {
+      const glintTexture = await loadTexture(mesh.glintTexture);
+      player.traverse((obj) => {
+        if (!obj.name.startsWith('part:') && !obj.name.startsWith('held:')) return;
+        if (glint === 'auto' && !obj.userData.glint) return;
+        const isHeld = obj.name.startsWith('held:');
+        const index = isHeld ? mesh.held.findIndex((h) => `held:${h.slot}` === obj.name) : -1;
+        glints = glints.concat(addGlints(isHeld ? obj.children[0] : obj, glintTexture, isHeld ? heldAtlases[index] : atlas));
+      });
+    }
+    this.clearItem();
+    this.glints = glints;
+    const enteringPlayer = this.mode !== 'player';
+    this.mode = 'player';
+    if (this.guiLight !== 'side') {
+      this.guiLight = 'side';
+      this.setOptions({});
+    }
+    applyDisplay(this.displayRoot, undefined);
+    this.displayRoot.add(player);
+    if (enteringPlayer) this.resetView();
   }
 
   resetView(): void {
-    this.camera.position.set(0, 0, 3.2);
+    if (this.mode === 'player') this.camera.position.set(2.6, 0.5, 4.2);
+    else this.camera.position.set(0, 0, 3.2);
     this.controls.target.set(0, 0, 0);
     this.controls.update();
   }

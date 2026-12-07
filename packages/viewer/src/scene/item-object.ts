@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { ItemMeshJson, MeshQuad } from '@mcr/core/wire';
 
-export function quadsToGeometry(quads: MeshQuad[]): THREE.BufferGeometry {
+/** `origin` (pixels) becomes the geometry's 0,0,0; the default centres a 16-px item. Units: blocks. */
+export function quadsToGeometry(quads: MeshQuad[], origin: [number, number, number] = [8, 8, 8]): THREE.BufferGeometry {
   const positions = new Float32Array(quads.length * 12);
   const normals = new Float32Array(quads.length * 12);
   const colors = new Float32Array(quads.length * 12);
@@ -12,7 +13,7 @@ export function quadsToGeometry(quads: MeshQuad[]): THREE.BufferGeometry {
     color.setHex(q.tint, THREE.SRGBColorSpace);
     for (let v = 0; v < 4; v++) {
       const o = (i * 4 + v) * 3;
-      positions.set([q.positions[v * 3] / 16 - 0.5, q.positions[v * 3 + 1] / 16 - 0.5, q.positions[v * 3 + 2] / 16 - 0.5], o);
+      positions.set([(q.positions[v * 3] - origin[0]) / 16, (q.positions[v * 3 + 1] - origin[1]) / 16, (q.positions[v * 3 + 2] - origin[2]) / 16], o);
       normals.set(q.normal, o);
       colors.set([color.r, color.g, color.b], o);
       uvs.set([q.uvs[v * 2], q.uvs[v * 2 + 1]], (i * 4 + v) * 2);
