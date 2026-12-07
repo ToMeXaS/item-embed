@@ -2,7 +2,9 @@ import * as THREE from 'three';
 
 const vertexShader = /* glsl */ `
   varying vec2 vPos;
+  varying vec2 vUv;
   void main() {
+    vUv = uv;
     vPos = position.xy + position.z * 0.5;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
@@ -10,9 +12,12 @@ const vertexShader = /* glsl */ `
 
 const fragmentShader = /* glsl */ `
   uniform sampler2D glint;
+  uniform sampler2D map;
   uniform float time;
   varying vec2 vPos;
+  varying vec2 vUv;
   void main() {
+    if (texture2D(map, vUv).a < 0.1) discard;
     float a = radians(10.0);
     vec2 p = mat2(cos(a), -sin(a), sin(a), cos(a)) * vPos * 0.5;
     vec3 c = texture2D(glint, p + vec2(time * 0.125, 0.0)).rgb;
@@ -21,10 +26,10 @@ const fragmentShader = /* glsl */ `
 `;
 
 /** Additive scrolling overlay drawn on top of the item's own geometry. */
-export function createGlint(geometry: THREE.BufferGeometry, texture: THREE.Texture) {
+export function createGlint(geometry: THREE.BufferGeometry, texture: THREE.Texture, atlas: THREE.Texture) {
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   const material = new THREE.ShaderMaterial({
-    uniforms: { glint: { value: texture }, time: { value: 0 } },
+    uniforms: { glint: { value: texture }, map: { value: atlas }, time: { value: 0 } },
     vertexShader,
     fragmentShader,
     blending: THREE.AdditiveBlending,

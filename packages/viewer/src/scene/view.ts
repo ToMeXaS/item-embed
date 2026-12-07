@@ -4,6 +4,7 @@ import type { DisplayContext, ItemMeshJson } from '@mcr/core/wire';
 import { buildItemObject } from './item-object';
 import { applyDisplay } from './display';
 import { createGlint } from './glint';
+import { disposeObject } from './dispose';
 
 export interface ViewOptions { bg: string; lighting: 'item' | 'studio'; autoRotate: number }
 export type GlintMode = 'auto' | 'on' | 'off';
@@ -28,6 +29,7 @@ export class ItemView {
   private readonly clock = new THREE.Clock();
   private glints: { update(seconds: number): void }[] = [];
   private frame = 0;
+  private readonly resizeObserver: ResizeObserver;
 
   constructor(private readonly canvas: HTMLCanvasElement, private options: ViewOptions) {
     this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
@@ -38,7 +40,8 @@ export class ItemView {
     this.scene.add(this.lights, this.displayRoot);
     this.setOptions(options);
     this.resetView();
-    new ResizeObserver(() => this.resize()).observe(canvas);
+    this.resizeObserver = new ResizeObserver(() => this.resize());
+    this.resizeObserver.observe(canvas);
     this.resize();
     const loop = () => {
       this.frame = requestAnimationFrame(loop);
@@ -82,12 +85,12 @@ export class ItemView {
     if (wantGlint && mesh.glintTexture) {
       const glintTexture = await loadTexture(mesh.glintTexture);
       for (const child of [...item.children] as THREE.Mesh[]) {
-        const g = createGlint(child.geometry, glintTexture);
+        const g = createGlint(child.geometry, glintTexture, atlas);
         item.add(g.mesh);
         this.glints.push(g);
       }
     }
-    for (const old of [...this.displayRoot.children]) this.displayRoot.remove(old);
+    this.clearItem();
     applyDisplay(this.displayRoot, display === 'none' ? undefined : mesh.display[display]);
     this.displayRoot.add(item);
   }
@@ -120,8 +123,18 @@ export class ItemView {
 
   dispose(): void {
     cancelAnimationFrame(this.frame);
+    this.resizeObserver.disconnect();
+    this.clearItem();
     this.controls.dispose();
     this.renderer.dispose();
+  }
+
+  private clearItem(): void {
+    for (const old of [...this.displayRoot.children]) {
+      this.displayRoot.remove(old);
+      disposeObject(old);
+    }
+    this.glints = [];
   }
 
   private resize(): void {
