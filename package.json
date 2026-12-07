@@ -1,0 +1,21 @@
+{
+  "name": "player-renderer",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@9.15.0",
+  "scripts": {
+    "test": "pnpm -r --if-present test",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "fetch-vanilla": "tsx scripts/fetch-vanilla.ts",
+    "build": "pnpm --filter @mcr/viewer build",
+    "start": "pnpm --filter @mcr/server start",
+    "e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0",
+    "@types/node": "^22.10.0",
+    "fflate": "^0.8.2",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "@mcr/core",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/node.ts",
+    "./wire": "./src/wire.ts"
+  },
+  "scripts": { "test": "vitest run", "typecheck": "tsc -p ." },
+  "dependencies": { "fflate": "^0.8.2", "pngjs": "^7.0.0" },
+  "devDependencies": { "@types/pngjs": "^6.0.5", "vitest": "^3.0.0", "typescript": "^5.7.0", "@types/node": "^22.10.0" }
+}
