@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Item Embed API</title>
+  <meta name="description" content="Embed interactive 3D Minecraft 1.21.11 items on any website." />
+  <link rel="stylesheet" href="/src/api/style.css" />
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Minecraft item embed API</h1>
+      <p>Interactive 3D Minecraft 1.21.11 items for any website: one <code>&lt;iframe&gt;</code>, configured with URL parameters and driven with <code>postMessage</code>.</p>
+    </header>
+
+    <section id="quick-start">
+      <h2>Quick start</h2>
+      <pre><code id="quick-snippet"></code></pre>
+    </section>
+
+    <section id="playground">
+      <h2>Playground</h2>
+      <div class="playground">
+        <form id="controls">
+          <label>Item <input name="item" value="diamond_sword" list="items" autocomplete="off" /></label>
+          <datalist id="items"></datalist>
+          <label>Components <input name="components" placeholder="{enchantments:{sharpness:5}}" /></label>
+          <label>Display
+            <select name="display">
+              <option>gui</option><option>ground</option><option>fixed</option><option>head</option>
+              <option>thirdperson_righthand</option><option>firstperson_righthand</option><option>none</option>
+            </select>
+          </label>
+          <label>Background <input name="bg" value="transparent" /></label>
+          <label>Glint <select name="glint"><option>auto</option><option>on</option><option>off</option></select></label>
+          <label>Auto rotate <input name="auto_rotate" type="number" min="0" step="0.5" value="1" /></label>
+          <label class="check"><input name="ui" type="checkbox" /> Show UI</label>
+          <div class="buttons">
+            <button type="button" data-send="mcr:resetView">Reset view</button>
+            <button type="button" data-send="mcr:screenshot">Screenshot</button>
+          </div>
+        </form>
+        <div class="preview">
+          <iframe id="frame" title="Item preview"></iframe>
+          <img id="shot" alt="" hidden />
+        </div>
+      </div>
+      <pre><code id="snippet"></code></pre>
+      <h3>Message log</h3>
+      <ol id="log" class="log"></ol>
+    </section>
+
+    <section id="parameters">
+      <h2>URL parameters</h2>
+      <table>
+        <thead><tr><th>Param</th><th>Values</th><th>Default</th></tr></thead>
+        <tbody>
+          <tr><td><code>item</code></td><td>Item id, namespace optional: <code>diamond_sword</code>, <code>minecraft:bow</code></td><td>required</td></tr>
+          <tr><td><code>components</code></td><td>URL-encoded SNBT or JSON. Used: <code>dyed_color</code>, <code>custom_model_data</code>, <code>item_model</code>, <code>trim</code>, <code>damage</code>, <code>max_damage</code>, <code>potion_contents</code>, <code>charged_projectiles</code>, <code>enchantments</code>, <code>enchantment_glint_override</code>. Max 8192 characters.</td><td>none</td></tr>
+          <tr><td><code>pack</code></td><td>Registered resource pack id</td><td><code>vanilla</code></td></tr>
+          <tr><td><code>display</code></td><td><code>gui</code>, <code>ground</code>, <code>fixed</code>, <code>head</code>, <code>thirdperson_righthand</code>, <code>firstperson_righthand</code>, <code>none</code></td><td><code>gui</code></td></tr>
+          <tr><td><code>auto_rotate</code></td><td><code>0</code> off, <code>1</code> on, or a speed</td><td><code>1</code></td></tr>
+          <tr><td><code>glint</code></td><td><code>auto</code> (from enchantments / override), <code>on</code>, <code>off</code></td><td><code>auto</code></td></tr>
+          <tr><td><code>bg</code></td><td><code>transparent</code> or a hex colour (<code>202024</code>)</td><td><code>transparent</code></td></tr>
+          <tr><td><code>ui</code></td><td><code>1</code> shows a display picker and reset button</td><td><code>0</code></td></tr>
+          <tr><td><code>lighting</code></td><td><code>item</code> (in-game) or <code>studio</code></td><td><code>item</code></td></tr>
+          <tr><td><code>use</code></td><td>Bow / crossbow draw, <code>0</code>–<code>1</code></td><td><code>0</code></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="to-embed">
+      <h2>Messages to the embed</h2>
+      <table>
+        <thead><tr><th>Message</th><th>What it does</th></tr></thead>
+        <tbody>
+          <tr><td><code>{ type: 'mcr:set', item?, components?, pack?, display?, glint?, bg?, auto_rotate?, lighting?, use? }</code></td><td>Changes what is shown without reloading the iframe.</td></tr>
+          <tr><td><code>{ type: 'mcr:resetView' }</code></td><td>Puts the camera back.</td></tr>
+          <tr><td><code>{ type: 'mcr:screenshot', id?, size? }</code></td><td>Replies <code>mcr:screenshot</code> with a PNG data URL (square <code>size</code> px if given, max 2048).</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="from-embed">
+      <h2>Messages from the embed</h2>
+      <table>
+        <thead><tr><th>Message</th><th>When</th></tr></thead>
+        <tbody>
+          <tr><td><code>{ type: 'mcr:ready' }</code></td><td>The embed is listening.</td></tr>
+          <tr><td><code>{ type: 'mcr:loaded', item, resolvedModels, warnings }</code></td><td>An item finished loading.</td></tr>
+          <tr><td><code>{ type: 'mcr:error', code, message }</code></td><td><code>UNKNOWN_ITEM</code>, <code>BAD_COMPONENTS</code>, <code>PACK_NOT_FOUND</code>, <code>INTERNAL</code>.</td></tr>
+          <tr><td><code>{ type: 'mcr:screenshot', id, dataUrl }</code></td><td>Reply to <code>mcr:screenshot</code>.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="notes">
+      <h2>Good to know</h2>
+      <ul>
+        <li>Rendering follows Minecraft 1.21.11 item definitions (<code>assets/*/items/*.json</code>), including <code>custom_model_data</code> and <code>item_model</code> from server resource packs.</li>
+        <li>Special models (player heads, banners, shields, chests, beds…) show a placeholder cube for now and report <code>UNSUPPORTED_SPECIAL</code> in <code>warnings</code>.</li>
+        <li>Animated textures show their first frame.</li>
+        <li>The raw mesh is available at <code>GET /api/item/&lt;id&gt;/mesh</code>; the item list at <code>GET /api/items?pack=…</code>.</li>
+      </ul>
+    </section>
+  </main>
+  <script type="module" src="/src/api/main.ts"></script>
+</body>
+</html>
