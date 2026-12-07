@@ -112,4 +112,48 @@ describe('SkinResolver', () => {
     const { r: small } = resolver({ [SKIN_URL]: () => new Response(NOTCH_SKIN) }, { maxBytes: 10 });
     expect((await small.resolve(SKIN_URL, 'auto')).warning).toMatch(/larger than 10 bytes/);
   });
+
+  it('rejects a PNG header declaring huge dimensions before decoding', async () => {
+    const header = new Uint8Array(24);
+    header.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+    new DataView(header.buffer).setUint32(16, 30000);
+    new DataView(header.buffer).setUint32(20, 30000);
+    const { r } = resolver({ [SKIN_URL]: () => new Response(header) });
+    const s = await r.resolve(SKIN_URL, 'auto');
+    expect(s.source).toBe('default');
+    expect(s.warning).toMatch(/64×64 or 64×32, got 30000×30000/);
+  });
+
+  it('bounds chunked downloads without content-length', async () => {
+    const chunked = () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(c) {
+            for (let i = 0; i < 5; i++) c.enqueue(new Uint8Array(6));
+            c.close();
+          },
+        }),
+      );
+    const { r } = resolver({ [SKIN_URL]: chunked }, { maxBytes: 10 });
+    expect((await r.resolve(SKIN_URL, 'auto')).warning).toMatch(/larger than 10 bytes/);
+  });
+
+  it('Mojang-supplied skin URL is checked on the first hop', async () => {
+    const routes = mojang(false);
+    routes[`https://sessionserver.mojang.com/session/minecraft/profile/${UUID}`] = () =>
+      Response.json({ properties: [{ name: 'textures', value: b64({ textures: { SKIN: { url: 'https://evil.example/x.png' } } }) }] });
+    const { r, calls } = resolver(routes);
+    const s = await r.resolve('Notch', 'auto');
+    expect(s.source).toBe('default');
+    expect(s.warning).toMatch(/not allowed/);
+    expect(calls.some((c) => c.includes('evil.example'))).toBe(false);
+  });
+
+  it('rejects a malformed profile id from the profile API', async () => {
+    const { r, calls } = resolver({ 'https://api.mojang.com/users/profiles/minecraft/Notch': () => Response.json({ id: '../../x' }) });
+    const s = await r.resolve('Notch', 'auto');
+    expect(s.source).toBe('default');
+    expect(s.warning).toBeTruthy();
+    expect(calls.some((c) => c.includes('sessionserver'))).toBe(false);
+  });
 });

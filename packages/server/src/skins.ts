@@ -56,7 +56,48 @@ class Semaphore {
   }
 }
 
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const MOJANG_JSON_MAX = 64 * 1024;
+
+/** Read the declared size from the IHDR chunk so oversized images are rejected before decoding. */
+function checkPngHeader(bytes: Uint8Array): void {
+  const isPng = bytes.byteLength >= 24 && PNG_SIGNATURE.every((b, i) => bytes[i] === b) && String.fromCharCode(...bytes.subarray(12, 16)) === 'IHDR';
+  const view = isPng ? new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength) : undefined;
+  const width = view?.getUint32(16);
+  const height = view?.getUint32(20);
+  if (width !== 64 || (height !== 64 && height !== 32)) {
+    throw new Error(`skin must be 64×64 or 64×32, got ${view ? `${width}×${height}` : 'a non-PNG file'}`);
+  }
+}
+
+/** Stream a body, aborting once it exceeds `max` bytes (content-length may be absent). */
+async function readLimited(res: Response, max: number, what: string): Promise<Uint8Array> {
+  const tooBig = () => new Error(`${what} is larger than ${max} bytes`);
+  const reader = res.body?.getReader();
+  if (!reader) return new Uint8Array(0);
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await reader.cancel().catch(() => {});
+      throw tooBig();
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) {
+    out.set(c, off);
+    off += c.byteLength;
+  }
+  return out;
+}
+
 function loadSkin(bytes: Uint8Array): Loaded {
+  checkPngHeader(bytes);
   const image = decodePng(bytes);
   if (image.width !== 64 || (image.height !== 64 && image.height !== 32)) {
     throw new Error(`skin must be 64×64 or 64×32, got ${image.width}×${image.height}`);
@@ -99,6 +140,11 @@ export class SkinResolver {
       if (profile === 'missing') return this.fallback(model === 'slim', true, `no Minecraft profile "${s}"`);
       const slim = model === 'auto' ? profile.slim : model === 'slim';
       if (!profile.url) return this.fallback(slim, true);
+      try {
+        this.checkSkinUrl(profile.url);
+      } catch (e) {
+        return this.fallback(slim, true, `skin lookup for ${s} failed: ${(e as Error).message}`);
+      }
       return { ...(await this.image(profile.url)), slim, source: 'mojang', volatile: true };
     } catch (e) {
       return this.fallback(model === 'slim', true, `skin lookup for ${s} failed: ${(e as Error).message}`);
@@ -145,8 +191,7 @@ export class SkinResolver {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const declared = Number(res.headers.get('content-length'));
     if (declared > this.maxBytes) throw new Error(`skin is larger than ${this.maxBytes} bytes`);
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    if (bytes.byteLength > this.maxBytes) throw new Error(`skin is larger than ${this.maxBytes} bytes`);
+    const bytes = await readLimited(res, this.maxBytes, 'skin');
     const loaded = loadSkin(bytes);
     this.images.set(url, loaded);
     return loaded;
@@ -157,7 +202,7 @@ export class SkinResolver {
       const res = await this.get(url, new Set([...MOJANG_HOSTS, ...this.skinHosts]));
       if (res.status === 204 || res.status === 404) return undefined;
       if (!res.ok) throw new Error(`Mojang API HTTP ${res.status}`);
-      return res.json();
+      return JSON.parse(new TextDecoder().decode(await readLimited(res, MOJANG_JSON_MAX, 'response')));
     });
   }
 
@@ -172,7 +217,8 @@ export class SkinResolver {
         this.profiles.set(key, 'missing', { ttl: MISSING_TTL });
         return 'missing';
       }
-      uuid = byName.id;
+      if (!UUID.test(byName.id)) throw new Error('Mojang returned a malformed profile id');
+      uuid = byName.id.replace(/-/g, '').toLowerCase();
     }
     const session = (await this.mojangJson(SESSION_URL + uuid)) as { properties?: { name: string; value: string }[] } | undefined;
     const textures = session?.properties?.find((p) => p.name === 'textures');
