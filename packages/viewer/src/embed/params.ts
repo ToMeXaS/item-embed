@@ -4,6 +4,9 @@ import type { GlintMode } from '../scene/view';
 const DISPLAYS = ['gui', 'ground', 'fixed', 'head', 'thirdperson_righthand', 'thirdperson_lefthand',
   'firstperson_righthand', 'firstperson_lefthand', 'on_shelf', 'none'] as const;
 
+export const PLAYER_SLOTS = ['helmet', 'chestplate', 'leggings', 'boots', 'mainhand', 'offhand'] as const;
+export type PlayerSlot = (typeof PLAYER_SLOTS)[number];
+
 export interface EmbedParams {
   item: string | null;
   components: string;
@@ -15,12 +18,20 @@ export interface EmbedParams {
   ui: boolean;
   lighting: 'item' | 'studio';
   use: number;
+  view: 'item' | 'player';
+  skin: string;
+  model: 'auto' | 'classic' | 'slim';
+  slots: Record<PlayerSlot, { item: string; components: string }>;
 }
 
 export interface SetMessage {
   type: 'mcr:set';
   item?: string; components?: string; pack?: string; display?: string; glint?: string;
   bg?: string; auto_rotate?: number | string; lighting?: string; use?: number | string;
+  view?: string; skin?: string; model?: string;
+  helmet?: string; chestplate?: string; leggings?: string; boots?: string; mainhand?: string; offhand?: string;
+  helmet_components?: string; chestplate_components?: string; leggings_components?: string;
+  boots_components?: string; mainhand_components?: string; offhand_components?: string;
 }
 
 const oneOf = <T extends string>(v: string | null | undefined, options: readonly T[], fallback: T): T =>
@@ -51,6 +62,15 @@ function fromRecord(get: (k: string) => string | null | undefined, base?: EmbedP
     ui: get('ui') === undefined && base ? base.ui : get('ui') === '1',
     lighting: oneOf(get('lighting'), ['item', 'studio'] as const, base?.lighting ?? 'item'),
     use: use === undefined || Number.isNaN(use) ? base?.use ?? 0 : clamp(use, 0, 1),
+    view: oneOf(get('view'), ['item', 'player'] as const, base?.view ?? 'item'),
+    skin: get('skin') ?? base?.skin ?? '',
+    model: oneOf(get('model'), ['auto', 'classic', 'slim'] as const, base?.model ?? 'auto'),
+    slots: Object.fromEntries(
+      PLAYER_SLOTS.map((s) => [s, {
+        item: get(s) ?? base?.slots[s].item ?? '',
+        components: get(`${s}_components`) ?? base?.slots[s].components ?? '',
+      }]),
+    ) as EmbedParams['slots'],
   };
 }
 
@@ -68,4 +88,15 @@ export function meshUrl(p: EmbedParams): string {
   const q = new URLSearchParams({ pack: p.pack, display: p.display === 'none' ? 'gui' : p.display, use: String(p.use) });
   if (p.components) q.set('components', p.components);
   return `/api/item/${encodeURIComponent(p.item ?? '')}/mesh?${q}`;
+}
+
+export function playerMeshUrl(p: EmbedParams): string {
+  const q = new URLSearchParams({ pack: p.pack, model: p.model });
+  if (p.skin) q.set('skin', p.skin);
+  for (const s of PLAYER_SLOTS) {
+    if (!p.slots[s].item) continue;
+    q.set(s, p.slots[s].item);
+    if (p.slots[s].components) q.set(`${s}_components`, p.slots[s].components);
+  }
+  return `/api/player/mesh?${q}`;
 }

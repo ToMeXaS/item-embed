@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { applySet, meshUrl, parseEmbedParams } from '../src/embed/params';
+import { applySet, meshUrl, parseEmbedParams, playerMeshUrl } from '../src/embed/params';
 import { isInbound } from '../src/embed/protocol';
 
 describe('parseEmbedParams', () => {
@@ -7,6 +7,11 @@ describe('parseEmbedParams', () => {
     expect(parseEmbedParams('?item=diamond_sword')).toEqual({
       item: 'diamond_sword', components: '', pack: 'vanilla', display: 'gui', autoRotate: 1,
       glint: 'auto', bg: 'transparent', ui: false, lighting: 'item', use: 0,
+      view: 'item', skin: '', model: 'auto',
+      slots: {
+        helmet: { item: '', components: '' }, chestplate: { item: '', components: '' }, leggings: { item: '', components: '' },
+        boots: { item: '', components: '' }, mainhand: { item: '', components: '' }, offhand: { item: '', components: '' },
+      },
     });
   });
 
@@ -38,5 +43,33 @@ describe('applySet / isInbound', () => {
     expect(isInbound({ type: 'mcr:resetView' })).toBe(true);
     expect(isInbound({ type: 'mcr:loaded' })).toBe(false);
     expect(isInbound('mcr:set')).toBe(false);
+  });
+});
+
+describe('player params', () => {
+  it('parses view=player with skin, model, slots and slot components', () => {
+    const p = parseEmbedParams('?view=player&skin=Notch&model=slim&helmet=nexo:forest_helmet&chestplate=elytra&chestplate_components=%7Btrim%3A1%7D&mainhand=diamond_sword');
+    expect(p.view).toBe('player');
+    expect(p.skin).toBe('Notch');
+    expect(p.model).toBe('slim');
+    expect(p.slots.helmet).toEqual({ item: 'nexo:forest_helmet', components: '' });
+    expect(p.slots.chestplate).toEqual({ item: 'elytra', components: '{trim:1}' });
+    expect(p.slots.boots).toEqual({ item: '', components: '' });
+  });
+
+  it('defaults: item view, auto model; invalid values fall back', () => {
+    const p = parseEmbedParams('?view=nope&model=giant');
+    expect([p.view, p.model, p.skin]).toEqual(['item', 'auto', '']);
+  });
+
+  it('playerMeshUrl includes only set fields', () => {
+    const p = parseEmbedParams('?view=player&pack=nexo&skin=Notch&helmet=nexo:forest_helmet&helmet_components=%7B%7D');
+    expect(playerMeshUrl(p)).toBe('/api/player/mesh?pack=nexo&model=auto&skin=Notch&helmet=nexo%3Aforest_helmet&helmet_components=%7B%7D');
+  });
+
+  it('mcr:set updates player fields', () => {
+    const p = applySet(parseEmbedParams('?view=player'), { type: 'mcr:set', boots: 'iron_boots', skin: 'jeb_' });
+    expect(p.slots.boots.item).toBe('iron_boots');
+    expect(p.skin).toBe('jeb_');
   });
 });

@@ -32,3 +32,7 @@ button:hover { border-color: var(--accent); }
 .preview img { position: absolute; right: 8px; bottom: 8px; width: 96px; height: 96px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); }
 .log { list-style: none; margin: 0; padding: 8px 12px; background: var(--code); border: 1px solid var(--line); border-radius: 8px; max-height: 200px; overflow-y: auto; font: 12px/1.6 ui-monospace, Consolas, monospace; }
 .log .in { color: var(--accent); }
+.fields { display: grid; gap: 10px; }
+.fields[hidden] { display: none; }
+details summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+details label { margin-top: 8px; }

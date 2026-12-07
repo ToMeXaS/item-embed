@@ -1,6 +1,6 @@
-import type { ApiError, ItemMeshJson } from '@mcr/core/wire';
+import type { ApiError, ItemMeshJson, PlayerMeshJson } from '@mcr/core/wire';
 import { ItemView } from '../scene/view';
-import { applySet, meshUrl, parseEmbedParams, type EmbedParams } from './params';
+import { applySet, meshUrl, parseEmbedParams, playerMeshUrl, type EmbedParams } from './params';
 import { isInbound, post } from './protocol';
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
@@ -23,14 +23,22 @@ async function load(p: EmbedParams): Promise<void> {
   const token = ++loadToken;
   const stale = () => token !== loadToken; // a newer request superseded this one
   errorBox.style.display = 'none';
-  if (!p.item) return showError('UNKNOWN_ITEM', 'missing ?item= parameter');
+  if (p.view === 'item' && !p.item) return showError('UNKNOWN_ITEM', 'missing ?item= parameter');
   try {
-    const res = await fetch(meshUrl(p));
+    const res = await fetch(p.view === 'player' ? playerMeshUrl(p) : meshUrl(p));
     if (stale()) return;
     if (!res.ok) {
       const err = (await res.json().catch(() => ({ code: 'INTERNAL', message: res.statusText }))) as ApiError;
       if (stale()) return;
       return showError(err.code, err.message);
+    }
+    if (p.view === 'player') {
+      const mesh = (await res.json()) as PlayerMeshJson;
+      if (stale()) return;
+      await view.showPlayer(mesh, p.glint);
+      if (stale()) return;
+      post({ type: 'mcr:loaded', item: 'player', resolvedModels: mesh.held.flatMap((h) => h.mesh.resolvedModels), warnings: mesh.warnings });
+      return;
     }
     const mesh = (await res.json()) as ItemMeshJson;
     if (stale()) return;
@@ -44,6 +52,7 @@ async function load(p: EmbedParams): Promise<void> {
 }
 
 function setupUi(): void {
+  displaySelect.hidden = params.view === 'player';
   ui.style.display = params.ui ? 'flex' : 'none';
   displaySelect.replaceChildren(
     ...['gui', 'ground', 'fixed', 'head', 'thirdperson_righthand', 'firstperson_righthand', 'none'].map((d) => new Option(d, d, false, d === params.display)),
@@ -63,9 +72,8 @@ window.addEventListener('message', (event) => {
     case 'mcr:set': {
       const next = applySet(params, msg);
       view.setOptions({ bg: next.bg, lighting: next.lighting, autoRotate: next.autoRotate });
-      const reload = ['item', 'components', 'pack', 'display', 'glint', 'use'].some(
-        (k) => next[k as keyof EmbedParams] !== params[k as keyof EmbedParams],
-      );
+      const keys = ['item', 'components', 'pack', 'display', 'glint', 'use', 'view', 'skin', 'model'] as const;
+      const reload = keys.some((k) => next[k] !== params[k]) || JSON.stringify(next.slots) !== JSON.stringify(params.slots);
       params = next;
       setupUi();
       if (reload) void load(params);

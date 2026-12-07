@@ -9,6 +9,18 @@ const shot = document.getElementById('shot') as HTMLImageElement;
 const items = document.getElementById('items') as HTMLDataListElement;
 const packSelect = document.getElementById('pack') as HTMLSelectElement;
 const itemInput = form.elements.namedItem('item') as HTMLInputElement;
+const viewSelect = document.getElementById('view') as HTMLSelectElement;
+const itemFields = document.getElementById('item-fields') as HTMLDivElement;
+const playerFields = document.getElementById('player-fields') as HTMLDivElement;
+const PLAYER_KEYS = ['skin', 'model', 'helmet', 'chestplate', 'leggings', 'boots', 'mainhand', 'offhand',
+  'helmet_components', 'chestplate_components', 'leggings_components', 'boots_components', 'mainhand_components', 'offhand_components'];
+
+function syncViewFields(): void {
+  const player = viewSelect.value === 'player';
+  itemFields.hidden = player;
+  playerFields.hidden = !player;
+}
+viewSelect.addEventListener('change', syncViewFields);
 
 const origin = location.origin;
 quick.textContent = `<iframe src="${origin}/embed/?item=diamond_sword" width="320" height="320" style="border:0"></iframe>`;
@@ -18,9 +30,21 @@ function embedUrl(): string {
   const q = new URLSearchParams();
   const pack = String(data.get('pack') ?? 'vanilla');
   if (pack !== 'vanilla') q.set('pack', pack);
-  for (const key of ['item', 'components', 'display', 'bg', 'glint', 'auto_rotate']) {
-    const value = String(data.get(key) ?? '').trim();
-    if (value) q.set(key, value);
+  if (data.get('view') === 'player') {
+    q.set('view', 'player');
+    for (const key of PLAYER_KEYS) {
+      const value = String(data.get(key) ?? '').trim();
+      if (value && !(key === 'model' && value === 'auto')) q.set(key, value);
+    }
+    for (const key of ['bg', 'glint', 'auto_rotate']) {
+      const value = String(data.get(key) ?? '').trim();
+      if (value) q.set(key, value);
+    }
+  } else {
+    for (const key of ['item', 'components', 'display', 'bg', 'glint', 'auto_rotate']) {
+      const value = String(data.get(key) ?? '').trim();
+      if (value) q.set(key, value);
+    }
   }
   if (data.get('ui')) q.set('ui', '1');
   return `${origin}/embed/?${q}`;
@@ -83,6 +107,7 @@ packSelect.addEventListener('change', async () => {
 });
 
 async function init(): Promise<void> {
+  syncViewFields();
   try {
     const { packs } = (await (await fetch('/api/packs')).json()) as { packs: string[] };
     packSelect.replaceChildren(...packs.map((id) => new Option(id)));

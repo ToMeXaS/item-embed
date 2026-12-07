@@ -23,16 +23,38 @@
       <h2>Playground</h2>
       <div class="playground">
         <form id="controls">
+          <label>View <select name="view" id="view"><option value="item">Item</option><option value="player">Player</option></select></label>
           <label>Pack <select name="pack" id="pack"><option>vanilla</option></select></label>
-          <label>Item <input name="item" value="diamond_sword" list="items" autocomplete="off" /></label>
           <datalist id="items"></datalist>
-          <label>Components <input name="components" placeholder="{enchantments:{sharpness:5}}" /></label>
-          <label>Display
-            <select name="display">
-              <option>gui</option><option>ground</option><option>fixed</option><option>head</option>
-              <option>thirdperson_righthand</option><option>firstperson_righthand</option><option>none</option>
-            </select>
-          </label>
+          <div id="item-fields" class="fields">
+            <label>Item <input name="item" value="diamond_sword" list="items" autocomplete="off" /></label>
+            <label>Components <input name="components" placeholder="{enchantments:{sharpness:5}}" /></label>
+            <label>Display
+              <select name="display">
+                <option>gui</option><option>ground</option><option>fixed</option><option>head</option>
+                <option>thirdperson_righthand</option><option>firstperson_righthand</option><option>none</option>
+              </select>
+            </label>
+          </div>
+          <div id="player-fields" class="fields" hidden>
+            <label>Skin <input name="skin" placeholder="username, UUID or https://textures.minecraft.net/…" /></label>
+            <label>Model <select name="model"><option>auto</option><option>classic</option><option>slim</option></select></label>
+            <label>Helmet <input name="helmet" list="items" autocomplete="off" /></label>
+            <label>Chestplate / elytra <input name="chestplate" list="items" autocomplete="off" /></label>
+            <label>Leggings <input name="leggings" list="items" autocomplete="off" /></label>
+            <label>Boots <input name="boots" list="items" autocomplete="off" /></label>
+            <label>Main hand <input name="mainhand" list="items" autocomplete="off" /></label>
+            <label>Off hand <input name="offhand" list="items" autocomplete="off" /></label>
+            <details>
+              <summary>Per-slot components</summary>
+              <label>Helmet <input name="helmet_components" placeholder="{trim:{material:gold,pattern:sentry}}" /></label>
+              <label>Chestplate <input name="chestplate_components" /></label>
+              <label>Leggings <input name="leggings_components" /></label>
+              <label>Boots <input name="boots_components" placeholder="{dyed_color:16711680}" /></label>
+              <label>Main hand <input name="mainhand_components" placeholder="{enchantments:{sharpness:5}}" /></label>
+              <label>Off hand <input name="offhand_components" /></label>
+            </details>
+          </div>
           <label>Background <input name="bg" value="transparent" /></label>
           <label>Glint <select name="glint"><option>auto</option><option>on</option><option>off</option></select></label>
           <label>Auto rotate <input name="auto_rotate" type="number" min="0" step="0.5" value="1" /></label>
@@ -69,6 +91,22 @@
           <tr><td><code>use</code></td><td>Bow / crossbow draw, <code>0</code>–<code>1</code></td><td><code>0</code></td></tr>
         </tbody>
       </table>
+    </section>
+
+    <section id="player">
+      <h2>Player view</h2>
+      <p><code>/embed/?view=player</code> shows a player wearing armour and holding items. Same messages as the item view; <code>mcr:set</code> accepts these fields too.</p>
+      <table>
+        <thead><tr><th>Param</th><th>Values</th><th>Default</th></tr></thead>
+        <tbody>
+          <tr><td><code>skin</code></td><td>Minecraft username, UUID, or a skin URL on an allowed host (<code>textures.minecraft.net</code> by default)</td><td>Steve / Alex</td></tr>
+          <tr><td><code>model</code></td><td><code>auto</code> (from the profile), <code>classic</code>, <code>slim</code></td><td><code>auto</code></td></tr>
+          <tr><td><code>helmet</code>, <code>chestplate</code>, <code>leggings</code>, <code>boots</code></td><td>Item ids; <code>elytra</code> goes in <code>chestplate</code>. Custom packs: <code>&lt;ns&gt;:&lt;name&gt;_chestplate</code> wears equipment <code>&lt;ns&gt;:&lt;name&gt;</code>; or pass <code>equippable</code> in the slot's components</td><td>none</td></tr>
+          <tr><td><code>mainhand</code>, <code>offhand</code></td><td>Item ids</td><td>none</td></tr>
+          <tr><td><code>&lt;slot&gt;_components</code></td><td>SNBT or JSON per slot: trims, <code>dyed_color</code>, <code>enchantments</code>, <code>equippable</code></td><td>none</td></tr>
+        </tbody>
+      </table>
+      <p>Raw mesh: <code>GET /api/player/mesh</code> with the same params. Warnings: <code>NOT_EQUIPPABLE</code>, <code>SKIN_FALLBACK</code>, <code>MISSING_TEXTURE</code>. Errors: <code>BAD_SKIN</code> (disallowed skin URL), <code>UNKNOWN_ITEM</code>/<code>BAD_COMPONENTS</code> (message names the slot).</p>
     </section>
 
     <section id="to-embed">
