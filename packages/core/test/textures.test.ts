@@ -10,9 +10,10 @@ describe('textures', () => {
   it('builds the magenta/black missing texture', () => {
     const img = missingImage();
     expect([img.width, img.height]).toEqual([16, 16]);
-    expect(px(img, 0, 0)).toEqual([248, 0, 248, 255]);
-    expect(px(img, 8, 0)).toEqual([0, 0, 0, 255]);
-    expect(px(img, 8, 8)).toEqual([248, 0, 248, 255]);
+    expect(px(img, 0, 0)).toEqual([0, 0, 0, 255]);
+    expect(px(img, 8, 0)).toEqual([248, 0, 248, 255]);
+    expect(px(img, 0, 8)).toEqual([248, 0, 248, 255]);
+    expect(px(img, 8, 8)).toEqual([0, 0, 0, 255]);
   });
 
   it('loads a texture and flags missing ones', () => {

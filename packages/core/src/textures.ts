@@ -12,7 +12,7 @@ export function missingImage(): RGBAImage {
   const data = new Uint8Array(16 * 16 * 4);
   for (let y = 0; y < 16; y++) {
     for (let x = 0; x < 16; x++) {
-      const magenta = (x < 8) === (y < 8);
+      const magenta = (x < 8) !== (y < 8);
       data.set(magenta ? [248, 0, 248, 255] : [0, 0, 0, 255], (y * 16 + x) * 4);
     }
   }
