@@ -59,7 +59,10 @@ class Semaphore {
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const MOJANG_JSON_MAX = 64 * 1024;
 
-/** Read the declared size from the IHDR chunk so oversized images are rejected before decoding. */
+/**
+ * Read the declared size from the IHDR chunk so oversized images are rejected before decoding. Interlaced PNGs
+ * are refused too: pngjs caps the inflated size only for non-interlaced images.
+ */
 function checkPngHeader(bytes: Uint8Array): void {
   const isPng = bytes.byteLength >= 24 && PNG_SIGNATURE.every((b, i) => bytes[i] === b) && String.fromCharCode(...bytes.subarray(12, 16)) === 'IHDR';
   const view = isPng ? new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength) : undefined;
@@ -68,6 +71,8 @@ function checkPngHeader(bytes: Uint8Array): void {
   if (width !== 64 || (height !== 64 && height !== 32)) {
     throw new Error(`skin must be 64×64 or 64×32, got ${view ? `${width}×${height}` : 'a non-PNG file'}`);
   }
+  if (bytes.byteLength < 29) throw new Error('truncated PNG header');
+  if (bytes[28] !== 0) throw new Error('interlaced skins are not supported');
 }
 
 /** Stream a body, aborting once it exceeds `max` bytes (content-length may be absent). */
@@ -116,7 +121,7 @@ export class SkinResolver {
   private readonly mojang = new Semaphore(4);
 
   constructor(opts: SkinResolverOptions) {
-    this.skinHosts = new Set([...DEFAULT_SKIN_HOSTS, ...(opts.allowedHosts ?? [])]);
+    this.skinHosts = new Set([...DEFAULT_SKIN_HOSTS, ...(opts.allowedHosts ?? [])].map((h) => h.toLowerCase()));
     this.fetchImpl = opts.fetch ?? fetch;
     this.timeoutMs = opts.timeoutMs ?? 5_000;
     this.maxBytes = opts.maxBytes ?? 1024 * 1024;
@@ -165,6 +170,7 @@ export class SkinResolver {
     }
     if (parsed.protocol !== 'https:') throw new BadSkinError(`skin URL must be https: ${url}`);
     if (!this.skinHosts.has(parsed.hostname)) throw new BadSkinError(`skin host ${parsed.hostname} is not allowed`);
+    if (parsed.port !== '') throw new BadSkinError(`skin URL must not specify a port: ${url}`);
   }
 
   /** GET with manual redirects; every hop must stay on an allowed host. */
@@ -175,7 +181,7 @@ export class SkinResolver {
       const location = res.headers.get('location');
       if (res.status >= 300 && res.status < 400 && location) {
         const next = new URL(location, current);
-        if (next.protocol !== 'https:' || !hosts.has(next.hostname)) throw new Error(`redirect to ${next.host} is not allowed`);
+        if (next.protocol !== 'https:' || !hosts.has(next.hostname) || next.port !== '') throw new Error(`redirect to ${next.host} is not allowed`);
         current = next.toString();
         continue;
       }

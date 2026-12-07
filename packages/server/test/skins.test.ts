@@ -124,6 +124,35 @@ describe('SkinResolver', () => {
     expect(s.warning).toMatch(/64×64 or 64×32, got 30000×30000/);
   });
 
+  it('rejects interlaced PNGs before decoding (pngjs does not cap their inflate size)', async () => {
+    const header = new Uint8Array(29);
+    header.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+    new DataView(header.buffer).setUint32(16, 64);
+    new DataView(header.buffer).setUint32(20, 64);
+    header.set([8, 6, 0, 0, 1], 24); // bit depth, colour type, compression, filter, interlace = Adam7
+    const { r } = resolver({ [SKIN_URL]: () => new Response(header) });
+    const s = await r.resolve(SKIN_URL, 'auto');
+    expect(s.source).toBe('default');
+    expect(s.warning).toMatch(/interlaced skins are not supported/);
+  });
+
+  it('allowedHosts are case-insensitive', async () => {
+    const { r } = resolver({ 'https://skins.example/a.png': () => new Response(NOTCH_SKIN) }, { allowedHosts: ['Skins.Example'] });
+    expect((await r.resolve('https://skins.example/a.png', 'auto')).source).toBe('url');
+  });
+
+  it('skin URLs and redirects with an explicit port are refused', async () => {
+    const { r, calls } = resolver({
+      'https://textures.minecraft.net:8443/texture/abc': () => new Response(NOTCH_SKIN),
+      'https://textures.minecraft.net/texture/r': () => new Response(null, { status: 302, headers: { location: 'https://textures.minecraft.net:8443/texture/abc' } }),
+    });
+    await expect(r.resolve('https://textures.minecraft.net:8443/texture/abc', 'auto')).rejects.toThrow(BadSkinError);
+    const redirected = await r.resolve('https://textures.minecraft.net/texture/r', 'auto');
+    expect(redirected.source).toBe('default');
+    expect(redirected.warning).toMatch(/not allowed/);
+    expect(calls.some((c) => c.includes(':8443'))).toBe(false);
+  });
+
   it('bounds chunked downloads without content-length', async () => {
     const chunked = () =>
       new Response(
