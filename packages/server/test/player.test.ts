@@ -6,11 +6,15 @@ import type { ApiError, PlayerMeshJson } from '@mcr/core/wire';
 import { playerPack, png } from './player-fixture';
 
 const UUID = '069a79f444e94726a5befca90e38aaf5';
+const UUID2 = '11111111111111111111111111111111';
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64');
 const fakeFetch = (async (input: string | URL) => {
   const url = String(input);
   if (url.endsWith('/minecraft/Notch')) return Response.json({ id: UUID });
   if (url.endsWith(`/profile/${UUID}`)) return Response.json({ properties: [{ name: 'textures', value: b64({ textures: { SKIN: { url: 'https://textures.minecraft.net/texture/n' } } }) }] });
+  if (url.endsWith('/minecraft/Twin')) return Response.json({ id: UUID2 });
+  if (url.endsWith(`/profile/${UUID2}`)) return Response.json({ properties: [{ name: 'textures', value: b64({ textures: { SKIN: { url: 'https://textures.minecraft.net/texture/twin' } } }) }] });
+  if (url === 'https://textures.minecraft.net/texture/twin') return new Response(Buffer.from(playerPack().read('assets/minecraft/textures/entity/player/wide/steve.png')!));
   if (url === 'https://textures.minecraft.net/texture/n') return new Response(Buffer.from(png(64, 64, [9, 9, 9])));
   return new Response(null, { status: 404 });
 }) as unknown as typeof fetch;
@@ -48,6 +52,15 @@ describe('GET /api/player/mesh', () => {
     expect(notch.headers.etag).not.toBe(plain.headers.etag);
     const again = await a.inject({ url: '/api/player/mesh?skin=Notch', headers: { 'if-none-match': notch.headers.etag as string } });
     expect(again.statusCode).toBe(304);
+  });
+
+  it('identical skin bytes via different sources do not share a cache entry', async () => {
+    const a = app();
+    const def = await a.inject('/api/player/mesh');
+    const twin = await a.inject('/api/player/mesh?skin=Twin');
+    expect(def.json<PlayerMeshJson>().skin.source).toBe('default');
+    expect(twin.json<PlayerMeshJson>().skin.source).toBe('mojang');
+    expect(twin.headers.etag).not.toBe(def.headers.etag);
   });
 
   it('unknown username falls back with a SKIN_FALLBACK warning', async () => {

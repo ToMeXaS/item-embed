@@ -110,7 +110,7 @@ export function buildApp({
       }
     }
     const skin = await skins.resolve(first(q.skin), model);
-    const key = canonicalKey({ kind: 'player', pack: pack.id, hash: pack.hash, skin: skin.sha1, slim: skin.slim, warning: skin.warning ?? null, slots });
+    const key = canonicalKey({ kind: 'player', pack: pack.id, hash: pack.hash, skin: skin.sha1, source: skin.source, slim: skin.slim, warning: skin.warning ?? null, slots });
 
     let entry = cache.get(key);
     if (!entry) {
