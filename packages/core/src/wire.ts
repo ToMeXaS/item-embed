@@ -1,6 +1,6 @@
-import type { DisplayContext, ErrorCode, MeshQuad, Transform, Warning } from './types';
+import type { DisplayContext, ErrorCode, MeshQuad, Transform, Vec3, Warning } from './types';
 
-export type { DisplayContext, ErrorCode, MeshQuad, Transform, Warning } from './types';
+export type { DisplayContext, ErrorCode, MeshQuad, Transform, Vec3, Warning } from './types';
 
 /** JSON body of GET /api/item/:id/mesh. Binary fields are base64 PNGs. */
 export interface ItemMeshJson {
@@ -16,3 +16,18 @@ export interface ItemMeshJson {
 }
 
 export interface ApiError { code: ErrorCode; message: string }
+
+export type PlayerBone = 'head' | 'body' | 'arm_r' | 'arm_l' | 'leg_r' | 'leg_l' | 'wing_r' | 'wing_l';
+export interface PlayerPartJson { name: string; bone: PlayerBone; pivot: Vec3; quads: MeshQuad[]; glint: boolean }
+export interface HeldItemJson { slot: 'mainhand' | 'offhand'; bone: 'arm_r' | 'arm_l'; matrix: number[]; mesh: ItemMeshJson }
+
+/** JSON body of GET /api/player/mesh. Part quads are in pixels (feet at y = 0); held matrices in block units. */
+export interface PlayerMeshJson {
+  parts: PlayerPartJson[];
+  held: HeldItemJson[];
+  atlas: { png: string; width: number; height: number };
+  glintTexture?: string;
+  slim: boolean;
+  warnings: Warning[];
+  skin: { source: 'default' | 'mojang' | 'url'; model: 'classic' | 'slim' };
+}

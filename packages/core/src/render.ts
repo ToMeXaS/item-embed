@@ -7,7 +7,7 @@ import { resolveTint } from './tints';
 import { elementQuads, modelQuads, WHITE, type Quad } from './geometry';
 import { generatedQuads, type GeneratedLayer } from './generated';
 import { loadTexture, MISSING_TEXTURE, type RGBAImage } from './textures';
-import { buildAtlas } from './atlas';
+import { buildAtlas, type Atlas } from './atlas';
 import { assetPath, withNs } from './ids';
 
 export interface ItemMesh {
@@ -33,6 +33,20 @@ function placeholderQuads(): Quad[] {
 /** Malformed pack JSON can yield NaN, which JSON-serializes to null and silently collapses faces to the origin. */
 function isFiniteQuad(q: Quad): boolean {
   return [...q.positions.flat(), ...q.uvs.flat(), ...q.normal].every(Number.isFinite);
+}
+
+/** Maps quads' texture-space UVs into the atlas. */
+export function toMeshQuads(quads: Quad[], atlas: Atlas): MeshQuad[] {
+  return quads.map((q) => {
+    const r = atlas.rects.get(q.texture)!;
+    return {
+      positions: q.positions.flat(),
+      uvs: q.uvs.flatMap(([u, v]) => [r.u0 + u * (r.u1 - r.u0), r.v0 + v * (r.v1 - r.v0)]),
+      normal: q.normal,
+      tint: q.tint,
+      shade: q.shade,
+    };
+  });
 }
 
 export function renderItem(pack: Pack, itemId: string, options: RenderOptions = {}): ItemMesh {
@@ -94,16 +108,7 @@ export function renderItem(pack: Pack, itemId: string, options: RenderOptions = 
   }
 
   const atlas = buildAtlas(images);
-  const meshQuads: MeshQuad[] = quads.map((q) => {
-    const r = atlas.rects.get(q.texture)!;
-    return {
-      positions: q.positions.flat(),
-      uvs: q.uvs.flatMap(([u, v]) => [r.u0 + u * (r.u1 - r.u0), r.v0 + v * (r.v1 - r.v0)]),
-      normal: q.normal,
-      tint: q.tint,
-      shade: q.shade,
-    };
-  });
+  const meshQuads = toMeshQuads(quads, atlas);
 
   const c = ctx.components;
   return {
