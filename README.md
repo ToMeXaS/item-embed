@@ -33,6 +33,18 @@ pnpm e2e                # browser smoke test
 
 See `packs/README.md`. Select one in an embed with `?pack=<id>`.
 
+## Player view (worn armour)
+
+```html
+<iframe src="https://YOUR-HOST/embed/?view=player&skin=Notch&helmet=diamond_helmet&chestplate=elytra&mainhand=diamond_sword" width="320" height="320" style="border:0"></iframe>
+```
+
+- `skin`: username, UUID or a skin URL on an allowed host (`textures.minecraft.net`; add hosts with `SKIN_HOSTS=host1,host2`). Falls back to Steve/Alex with a `SKIN_FALLBACK` warning.
+- Slots: `helmet`, `chestplate` (incl. elytra), `leggings`, `boots`, `mainhand`, `offhand`; per-slot `<slot>_components` (trims, dye, enchantments, `equippable`).
+- Custom packs: `<ns>:<name>_<slot>` wears equipment asset `<ns>:<name>` (Nexo's convention), or pass `equippable:{slot:"chest",asset_id:"<ns>:<id>"}`.
+- Raw mesh: `GET /api/player/mesh` with the same params.
+- Not yet: poses, capes, animal armour.
+
 ## Docker
 
 ```bash

@@ -51,3 +51,53 @@ test('embed reports UNKNOWN_ITEM', async ({ page, baseURL }) => {
   const err = await page.evaluate(() => (window as any).msgs.find((m: any) => m.type === 'mcr:error'));
   expect(err.code).toBe('UNKNOWN_ITEM');
 });
+
+async function playerShot(page: import('@playwright/test').Page, baseURL: string | undefined, query: string) {
+  await page.setContent(`
+    <script>window.msgs = []; addEventListener('message', (e) => msgs.push(e.data));</script>
+    <iframe id="f" width="320" height="320" src="${baseURL}/embed/?view=player&auto_rotate=0&${query}"></iframe>
+  `);
+  await page.waitForFunction(() => (window as any).msgs.some((m: any) => m.type === 'mcr:loaded' || m.type === 'mcr:error'), null, { timeout: 30_000 });
+  const loaded = await page.evaluate(() => (window as any).msgs.find((m: any) => m.type === 'mcr:loaded' || m.type === 'mcr:error'));
+  await page.evaluate(() => (document.getElementById('f') as HTMLIFrameElement).contentWindow!.postMessage({ type: 'mcr:screenshot', id: 'p', size: 256 }, '*'));
+  await page.waitForFunction(() => (window as any).msgs.some((m: any) => m.type === 'mcr:screenshot'));
+  const stats = await page.evaluate(async () => {
+    const { dataUrl } = (window as any).msgs.find((m: any) => m.type === 'mcr:screenshot');
+    const img = new Image();
+    img.src = dataUrl;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.width;
+    c.height = img.height;
+    const ctx = c.getContext('2d')!;
+    ctx.drawImage(img, 0, 0);
+    const d = ctx.getImageData(0, 0, img.width, img.height).data;
+    let opaque = 0, cyan = 0, magenta = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] === 0) continue;
+      opaque++;
+      if (d[i + 2] > d[i] + 40 && d[i + 1] > d[i] + 40) cyan++;
+      if (d[i] > 200 && d[i + 2] > 200 && d[i + 1] < 60) magenta++;
+    }
+    return { opaque, cyan, magenta, dataUrl };
+  });
+  return { loaded, ...stats };
+}
+
+test('player view renders default skin in diamond armour holding a sword', async ({ page, baseURL }) => {
+  const r = await playerShot(page, baseURL, 'helmet=diamond_helmet&chestplate=diamond_chestplate&leggings=diamond_leggings&boots=diamond_boots&mainhand=diamond_sword');
+  expect(r.loaded.type).toBe('mcr:loaded');
+  expect(r.loaded.warnings).toEqual([]);
+  expect(r.opaque).toBeGreaterThan(3000);
+  expect(r.cyan).toBeGreaterThan(500);
+  expect(r.magenta).toBeLessThan(10);
+});
+
+test('player view wears a URL-backed Nexo armour set when the nexo pack is registered', async ({ page, baseURL, request }) => {
+  const { packs } = await (await request.get(`${baseURL}/api/packs`)).json();
+  test.skip(!packs.includes('nexo'), 'nexo pack not registered/reachable');
+  const r = await playerShot(page, baseURL, 'pack=nexo&helmet=nexo:forest_helmet&chestplate=nexo:forest_chestplate&leggings=nexo:forest_leggings&boots=nexo:forest_boots&mainhand=nexo:forest_sword');
+  expect(r.loaded.warnings).toEqual([]);
+  expect(r.opaque).toBeGreaterThan(3000);
+  expect(r.magenta).toBeLessThan(10);
+});
