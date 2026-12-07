@@ -18,6 +18,8 @@ export interface Components {
   charged_projectiles?: string[];
   enchantments?: Record<string, number>;
   enchantment_glint_override?: boolean;
+  /** Where the item is worn and which equipment asset it shows (1.21.4+ `equippable`). */
+  equippable?: { slot: string; asset_id?: string };
 }
 
 type Obj = Record<string, unknown>;
@@ -92,6 +94,13 @@ export function normalizeComponents(input: unknown): Components {
       case 'enchantment_glint_override':
         out.enchantment_glint_override = bool(v, key);
         break;
+      case 'equippable': {
+        if (!isObject(v)) bad('equippable: expected an object');
+        const e = v as Obj;
+        out.equippable = { slot: stripNs(str(e.slot, 'equippable.slot')) };
+        if (e.asset_id !== undefined) out.equippable.asset_id = withNs(str(e.asset_id, 'equippable.asset_id'));
+        break;
+      }
       default:
         break; // not render-relevant
     }

@@ -69,6 +69,17 @@ describe('parseComponents', () => {
     });
   });
 
+  it('parses equippable with namespaced asset_id', () => {
+    expect(parseComponents('{equippable:{slot:chest,asset_id:"nexo:forest"}}')).toEqual({
+      equippable: { slot: 'chest', asset_id: 'nexo:forest' },
+    });
+    expect(parseComponents('{"minecraft:equippable":{"slot":"head"}}')).toEqual({ equippable: { slot: 'head' } });
+  });
+
+  it('rejects equippable without a slot', () => {
+    expect(() => parseComponents('{equippable:{asset_id:x}}')).toThrow(RenderError);
+  });
+
   it('returns {} for empty input', () => {
     expect(parseComponents(undefined)).toEqual({});
     expect(parseComponents('  ')).toEqual({});

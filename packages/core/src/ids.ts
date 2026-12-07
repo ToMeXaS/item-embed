@@ -8,7 +8,7 @@ export function stripNs(id: string): string {
   return id.startsWith('minecraft:') ? id.slice('minecraft:'.length) : id;
 }
 
-export function assetPath(id: string, kind: 'items' | 'models' | 'textures', ext: string): string {
+export function assetPath(id: string, kind: 'items' | 'models' | 'textures' | 'equipment', ext: string): string {
   const full = withNs(id);
   const colon = full.indexOf(':');
   return `assets/${full.slice(0, colon)}/${kind}/${full.slice(colon + 1)}${ext}`;

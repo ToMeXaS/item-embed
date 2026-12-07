@@ -74,6 +74,11 @@ describe('loadPackFromZip (untrusted zips)', () => {
     expect(pack.hash).toMatch(/^[0-9a-f]{12}$/);
   });
 
+  it('keeps equipment assets', () => {
+    const pack = loadPackFromZip('z', zip({ 'assets/nexo/equipment/forest.json': '{"layers":{}}' }));
+    expect(pack.list('')).toEqual(['assets/nexo/equipment/forest.json']);
+  });
+
   it('skips path-traversal and absolute entries', () => {
     const pack = loadPackFromZip('z', zip({
       'assets/nexo/items/../../../../evil.json': '{}',
