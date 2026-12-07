@@ -8,3 +8,4 @@ export * from './components';
 export * from './textures';
 export * from './resolver';
 export * from './atlas';
+export * from './geometry';
