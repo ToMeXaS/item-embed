@@ -5,3 +5,5 @@ export * from './ids';
 export * from './colors';
 export * from './snbt';
 export * from './components';
+export * from './textures';
+export * from './resolver';
