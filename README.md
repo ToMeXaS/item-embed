@@ -19,6 +19,16 @@ pnpm build && pnpm start
 pnpm e2e                # browser smoke test
 ```
 
+## Known limitations (v1)
+
+- Special models (heads, banners, shields, chests, beds, ...) render a placeholder.
+- Glint and damage that come from an item's default components (`enchanted_book`, `nether_star`, `enchanted_golden_apple`; `max_damage`) must be passed explicitly via `components`.
+- Animated textures show frame 0 (square frames are assumed).
+- Potion colours need `custom_color`; firework, map and team tints use defaults.
+- No translucency pass.
+- Lefthand display contexts fall back to identity when the model does not define them.
+- Packs listed in `packs.json` must list parents before children.
+
 ## Resource packs
 
 See `packs/README.md`. Select one in an embed with `?pack=<id>`.
