@@ -121,6 +121,11 @@ export class ItemView {
     return url;
   }
 
+  /** Removes the currently shown item (e.g. after a failed load). */
+  clear(): void {
+    this.clearItem();
+  }
+
   dispose(): void {
     cancelAnimationFrame(this.frame);
     this.resizeObserver.disconnect();

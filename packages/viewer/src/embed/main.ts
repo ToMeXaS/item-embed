@@ -12,7 +12,8 @@ let params = parseEmbedParams(location.search);
 const view = new ItemView(canvas, { bg: params.bg, lighting: params.lighting, autoRotate: params.autoRotate });
 let loadToken = 0;
 
-function showError(code: string, message: string): void {
+function showError(code: string, message: string, clearView = true): void {
+  if (clearView) view.clear();
   errorBox.textContent = `${code}: ${message}`;
   errorBox.style.display = 'block';
   post({ type: 'mcr:error', code, message });
@@ -20,19 +21,24 @@ function showError(code: string, message: string): void {
 
 async function load(p: EmbedParams): Promise<void> {
   const token = ++loadToken;
+  const stale = () => token !== loadToken; // a newer request superseded this one
   errorBox.style.display = 'none';
   if (!p.item) return showError('UNKNOWN_ITEM', 'missing ?item= parameter');
   try {
     const res = await fetch(meshUrl(p));
+    if (stale()) return;
     if (!res.ok) {
       const err = (await res.json().catch(() => ({ code: 'INTERNAL', message: res.statusText }))) as ApiError;
+      if (stale()) return;
       return showError(err.code, err.message);
     }
     const mesh = (await res.json()) as ItemMeshJson;
-    if (token !== loadToken) return; // a newer request superseded this one
+    if (stale()) return;
     await view.show(mesh, p.display, p.glint);
+    if (stale()) return;
     post({ type: 'mcr:loaded', item: mesh.item, resolvedModels: mesh.resolvedModels, warnings: mesh.warnings });
   } catch (e) {
+    if (stale()) return;
     showError('INTERNAL', (e as Error).message);
   }
 }
@@ -70,7 +76,11 @@ window.addEventListener('message', (event) => {
       break;
     case 'mcr:screenshot': {
       const size = typeof msg.size === 'number' && msg.size > 0 ? Math.min(2048, Math.round(msg.size)) : undefined;
-      post({ type: 'mcr:screenshot', id: msg.id, dataUrl: view.screenshot(size) });
+      try {
+        post({ type: 'mcr:screenshot', id: msg.id, dataUrl: view.screenshot(size) });
+      } catch (e) {
+        showError('INTERNAL', (e as Error).message, false);
+      }
       break;
     }
   }
