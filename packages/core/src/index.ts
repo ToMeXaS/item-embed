@@ -10,3 +10,4 @@ export * from './resolver';
 export * from './atlas';
 export * from './geometry';
 export * from './generated';
+export * from './evaluator';

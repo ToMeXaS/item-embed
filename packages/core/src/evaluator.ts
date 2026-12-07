@@ -1,0 +1,84 @@
+import { readJson, type Pack } from './pack';
+import { assetPath, ITEM_ID_RE, stripNs, withNs } from './ids';
+import { RenderError } from './errors';
+import { conditionProperty, rangeProperty, selectProperty } from './properties';
+import type { Components } from './components';
+import type { DisplayContext, Warning } from './types';
+
+export interface EvalContext { components: Components; display: DisplayContext; use: number }
+export interface TintSource { type: string; [key: string]: unknown }
+export type ResolvedPart =
+  | { kind: 'model'; model: string; tints: TintSource[] }
+  | { kind: 'placeholder'; reason: 'special' | 'missing' };
+
+type Node = Record<string, unknown>;
+const MAX_NESTING = 64;
+const isNode = (v: unknown): v is Node => typeof v === 'object' && v !== null && !Array.isArray(v);
+const toArray = (v: unknown): unknown[] => (Array.isArray(v) ? v : [v]);
+
+function sameValue(when: unknown, value: string): boolean {
+  if (typeof when !== 'string') return false;
+  return when === value || (value.includes(':') && withNs(when) === value);
+}
+
+export function evaluateItem(pack: Pack, itemId: string, ctx: EvalContext): { parts: ResolvedPart[]; warnings: Warning[] } {
+  const id = ctx.components.item_model ?? withNs(itemId);
+  if (!ITEM_ID_RE.test(id) || id.includes('..')) throw new RenderError('UNKNOWN_ITEM', `invalid item id "${itemId}"`);
+  const def = readJson(pack, assetPath(id, 'items', '.json'));
+  if (!isNode(def) || def.model === undefined) throw new RenderError('UNKNOWN_ITEM', `no item definition for ${id} in pack ${pack.id}`);
+  const parts: ResolvedPart[] = [];
+  const warnings: Warning[] = [];
+  evalNode(def.model, ctx, parts, warnings, 0);
+  return { parts, warnings };
+}
+
+function evalNode(node: unknown, ctx: EvalContext, parts: ResolvedPart[], warnings: Warning[], depth: number): void {
+  if (depth > MAX_NESTING) throw new RenderError('INTERNAL', `item model nested deeper than ${MAX_NESTING}`);
+  const next = (n: unknown) => evalNode(n, ctx, parts, warnings, depth + 1);
+  if (!isNode(node)) {
+    parts.push({ kind: 'placeholder', reason: 'missing' });
+    warnings.push({ code: 'MISSING_MODEL', message: 'item model branch has no model (missing fallback)' });
+    return;
+  }
+  switch (stripNs(String(node.type))) {
+    case 'model':
+      parts.push({ kind: 'model', model: withNs(String(node.model)), tints: Array.isArray(node.tints) ? (node.tints as TintSource[]) : [] });
+      return;
+    case 'composite':
+      for (const child of toArray(node.models ?? [])) next(child);
+      return;
+    case 'condition':
+      next(conditionProperty(node, ctx, warnings) ? node.on_true : node.on_false);
+      return;
+    case 'select': {
+      const value = selectProperty(node, ctx, warnings);
+      const cases = Array.isArray(node.cases) ? (node.cases as Node[]) : [];
+      const match = value === undefined ? undefined : cases.find((c) => toArray(c.when).some((w) => sameValue(w, value)));
+      next(match ? match.model : node.fallback);
+      return;
+    }
+    case 'range_dispatch': {
+      const scale = typeof node.scale === 'number' ? node.scale : 1;
+      const value = rangeProperty(node, ctx, warnings) * scale;
+      const entries = (Array.isArray(node.entries) ? (node.entries as Node[]) : [])
+        .filter((e) => typeof e.threshold === 'number')
+        .sort((a, b) => (a.threshold as number) - (b.threshold as number));
+      let chosen: unknown;
+      for (const e of entries) if (value >= (e.threshold as number)) chosen = e.model;
+      next(chosen ?? node.fallback);
+      return;
+    }
+    case 'empty':
+    case 'bundle/selected_item':
+      return;
+    case 'special': {
+      const special = isNode(node.model) ? String(node.model.type) : 'unknown';
+      parts.push({ kind: 'placeholder', reason: 'special' });
+      warnings.push({ code: 'UNSUPPORTED_SPECIAL', message: `special model "${special}" is not supported yet` });
+      return;
+    }
+    default:
+      parts.push({ kind: 'placeholder', reason: 'missing' });
+      warnings.push({ code: 'MISSING_MODEL', message: `unknown item model type "${String(node.type)}"` });
+  }
+}
