@@ -3,11 +3,12 @@ import fastifyStatic from '@fastify/static';
 import { LRUCache } from 'lru-cache';
 import { createHash } from 'node:crypto';
 import {
-  canonicalKey, DISPLAY_CONTEXTS, parseComponents, RenderError, renderItem, withNs,
-  type DisplayContext, type ErrorCode,
+  canonicalKey, DISPLAY_CONTEXTS, parseComponents, PLAYER_SLOTS, RenderError, renderItem, renderPlayer, withNs,
+  type DisplayContext, type ErrorCode, type PlayerSlot, type SlotItem,
 } from '@mcr/core';
 import type { PackRegistry } from './registry';
-import { toWire } from './wire';
+import { BadSkinError, type SkinResolver } from './skins';
+import { toPlayerWire, toWire } from './wire';
 
 /** A pack that can be re-fetched on demand (see RemotePackSource). */
 export interface Refreshable { refresh(): Promise<{ changed: boolean; sha1: string }> }
@@ -21,6 +22,8 @@ export interface AppOptions {
   /** Minimum time between manual refreshes of one pack. */
   refreshCooldownMs?: number;
   now?: () => number;
+  /** Enables /api/player/mesh. */
+  skins?: SkinResolver;
 }
 
 const STATUS: Record<ErrorCode, number> = {
@@ -34,7 +37,7 @@ function first(v: unknown): string | undefined {
 const ITEMS_JSON = /^assets\/([^/]+)\/items\/(.+)\.json$/;
 
 export function buildApp({
-  registry, viewerDir, cacheSize = 500, sources = new Map(), refreshCooldownMs = 10_000, now = Date.now,
+  registry, viewerDir, cacheSize = 500, sources = new Map(), refreshCooldownMs = 10_000, now = Date.now, skins,
 }: AppOptions): FastifyInstance {
   const lastRefresh = new Map<string, number>();
   const app = Fastify({
@@ -47,6 +50,7 @@ export function buildApp({
   const cache = new LRUCache<string, { etag: string; body: string }>({ max: cacheSize });
 
   app.setErrorHandler((err: Error, _req, reply) => {
+    if (err instanceof BadSkinError) return reply.status(400).send({ code: 'BAD_SKIN', message: err.message });
     if (err instanceof RenderError) {
       if (err.code === 'INTERNAL') app.log.error(err);
       return reply.status(STATUS[err.code]).send({ code: err.code, message: err.message });
@@ -83,6 +87,39 @@ export function buildApp({
     }
     // URL-backed packs change in place under the same pack id, so clients must revalidate (cheap 304s via ETag).
     const cacheControl = sources.has(pack.id) ? 'public, no-cache' : 'public, max-age=86400';
+    reply.header('etag', entry.etag).header('cache-control', cacheControl);
+    if (req.headers['if-none-match'] === entry.etag) return reply.status(304).send();
+    return reply.type('application/json').send(entry.body);
+  });
+
+  app.get('/api/player/mesh', async (req, reply) => {
+    if (!skins) return reply.status(503).send({ code: 'UNAVAILABLE', message: 'player rendering is not configured' });
+    const q = req.query as Record<string, unknown>;
+    const pack = registry.get(first(q.pack) ?? 'vanilla');
+    const modelParam = first(q.model);
+    const model = modelParam === 'classic' || modelParam === 'slim' ? modelParam : 'auto';
+    const slots: Partial<Record<PlayerSlot, SlotItem>> = {};
+    for (const slot of PLAYER_SLOTS) {
+      const item = first(q[slot])?.trim();
+      if (!item) continue;
+      try {
+        slots[slot] = { item, components: parseComponents(first(q[`${slot}_components`])) };
+      } catch (e) {
+        if (e instanceof RenderError) throw new RenderError(e.code, `${slot}: ${e.message}`);
+        throw e;
+      }
+    }
+    const skin = await skins.resolve(first(q.skin), model);
+    const key = canonicalKey({ kind: 'player', pack: pack.id, hash: pack.hash, skin: skin.sha1, slim: skin.slim, warning: skin.warning ?? null, slots });
+
+    let entry = cache.get(key);
+    if (!entry) {
+      const mesh = renderPlayer(pack, { skin: { image: skin.image, slim: skin.slim }, slots });
+      if (skin.warning) mesh.warnings.unshift({ code: 'SKIN_FALLBACK', message: skin.warning });
+      entry = { body: JSON.stringify(toPlayerWire(mesh, skin)), etag: `"${createHash('sha1').update(key).digest('hex').slice(0, 16)}"` };
+      cache.set(key, entry);
+    }
+    const cacheControl = skin.volatile ? 'public, max-age=300' : sources.has(pack.id) ? 'public, no-cache' : 'public, max-age=86400';
     reply.header('etag', entry.etag).header('cache-control', cacheControl);
     if (req.headers['if-none-match'] === entry.etag) return reply.status(304).send();
     return reply.type('application/json').send(entry.body);

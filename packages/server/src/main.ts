@@ -5,6 +5,7 @@ import { loadConfig } from './config';
 import { PackRegistry } from './registry';
 import { RemotePackSource } from './remote-pack';
 import { buildApp } from './app';
+import { SkinResolver } from './skins';
 
 const config = loadConfig();
 if (!existsSync(config.vanillaDir)) {
@@ -35,6 +36,15 @@ for (const p of config.packs) {
   sources.set(p.id, source);
 }
 
-const app = buildApp({ registry, sources, viewerDir: existsSync(config.viewerDir) ? config.viewerDir : undefined });
+const vanilla = registry.get('vanilla');
+const skins = new SkinResolver({
+  defaults: {
+    classic: vanilla.read('assets/minecraft/textures/entity/player/wide/steve.png')!,
+    slim: vanilla.read('assets/minecraft/textures/entity/player/slim/alex.png')!,
+  },
+  allowedHosts: (process.env.SKIN_HOSTS ?? '').split(',').map((h) => h.trim()).filter(Boolean),
+});
+
+const app = buildApp({ registry, sources, skins, viewerDir: existsSync(config.viewerDir) ? config.viewerDir : undefined });
 await app.listen({ port: config.port, host: '0.0.0.0' });
 console.log(`packs: ${registry.ids().join(', ')}${sources.size ? ` (URL-backed: ${[...sources.keys()].join(', ')})` : ''}`);
