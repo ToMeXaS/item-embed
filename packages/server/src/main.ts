@@ -1,7 +1,9 @@
 import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { loadPackFromPath } from '@mcr/core/node';
 import { loadConfig } from './config';
 import { PackRegistry } from './registry';
+import { RemotePackSource } from './remote-pack';
 import { buildApp } from './app';
 
 const config = loadConfig();
@@ -10,8 +12,29 @@ if (!existsSync(config.vanillaDir)) {
   process.exit(1);
 }
 const registry = new PackRegistry(loadPackFromPath('vanilla', config.vanillaDir));
-for (const p of config.packs) registry.add(loadPackFromPath(p.id, p.path), p.parent ?? 'vanilla');
+const sources = new Map<string, RemotePackSource>();
 
-const app = buildApp({ registry, viewerDir: existsSync(config.viewerDir) ? config.viewerDir : undefined });
+for (const p of config.packs) {
+  const parent = p.parent ?? 'vanilla';
+  if (p.path) {
+    registry.add(loadPackFromPath(p.id, p.path), parent);
+    continue;
+  }
+  const source = new RemotePackSource(
+    { id: p.id, url: p.url!, cacheFile: join(config.packCacheDir, `${p.id}.zip`), refreshMs: (p.refreshSeconds ?? 60) * 1000 },
+    (pack) => registry.replace(pack),
+  );
+  try {
+    registry.add(await source.init(), parent);
+  } catch (e) {
+    // Unreachable URL and no cached copy yet: serve everything else, report this pack as missing.
+    console.error(`pack ${p.id}: ${(e as Error).message} — skipped (no cached copy)`);
+    continue;
+  }
+  source.start();
+  sources.set(p.id, source);
+}
+
+const app = buildApp({ registry, sources, viewerDir: existsSync(config.viewerDir) ? config.viewerDir : undefined });
 await app.listen({ port: config.port, host: '0.0.0.0' });
-console.log(`packs: ${registry.ids().join(', ')}`);
+console.log(`packs: ${registry.ids().join(', ')}${sources.size ? ` (URL-backed: ${[...sources.keys()].join(', ')})` : ''}`);

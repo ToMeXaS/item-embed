@@ -15,5 +15,12 @@
     "lru-cache": "^11.0.0",
     "tsx": "^4.19.0"
   },
-  "devDependencies": { "@types/node": "^22.10.0", "pngjs": "^7.0.0", "@types/pngjs": "^6.0.5", "typescript": "^5.7.0", "vitest": "^3.0.0" }
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/pngjs": "^6.0.5",
+    "fflate": "^0.8.2",
+    "pngjs": "^7.0.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
 }

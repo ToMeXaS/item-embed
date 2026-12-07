@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { zipSync, strToU8 } from 'fflate';
 import { LayeredPack, readJson } from '../src/pack';
-import { loadPackFromPath } from '../src/node';
+import { loadPackFromPath, loadPackFromZip, PackLimitError } from '../src/node';
 import { RenderError } from '../src/errors';
 import { fixturePack } from './helpers';
 
@@ -48,10 +48,46 @@ describe('loadPackFromPath', () => {
     const dir = mkdtempSync(join(tmpdir(), 'mcr-'));
     const zipA = join(dir, 'a.zip');
     const zipB = join(dir, 'b.zip');
-    writeFileSync(zipA, zipSync({ 'assets/minecraft/x.json': strToU8('{"v":1}') }));
-    writeFileSync(zipB, zipSync({ 'assets/minecraft/x.json': strToU8('{"v":2}') }));
+    writeFileSync(zipA, zipSync({ 'assets/minecraft/items/x.json': strToU8('{"v":1}') }));
+    writeFileSync(zipB, zipSync({ 'assets/minecraft/items/x.json': strToU8('{"v":2}') }));
     const a = loadPackFromPath('a', zipA);
-    expect(readJson(a, 'assets/minecraft/x.json')).toEqual({ v: 1 });
+    expect(readJson(a, 'assets/minecraft/items/x.json')).toEqual({ v: 1 });
     expect(a.hash).not.toBe(loadPackFromPath('b', zipB).hash);
+  });
+});
+
+describe('loadPackFromZip (untrusted zips)', () => {
+  const zip = (files: Record<string, string>) =>
+    zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)])));
+
+  it('keeps pack.mcmeta and assets/*/{items,models,textures} only, normalizing backslashes', () => {
+    const pack = loadPackFromZip('z', zip({
+      'pack.mcmeta': '{}',
+      [['assets', 'nexo', 'items', 'sofa.json'].join(String.fromCharCode(92))]: '{"model":{}}', // Windows-style backslashes
+      'assets/nexo/models/a.json': '{}',
+      'assets/nexo/textures/a.png': 'png',
+      'assets/minecraft/shaders/core/gui.fsh': 'shader',
+      'assets/minecraft/sounds.json': '{}',
+      'readme.txt': 'hi',
+    }));
+    expect(pack.list('')).toEqual(['assets/nexo/items/sofa.json', 'assets/nexo/models/a.json', 'assets/nexo/textures/a.png', 'pack.mcmeta']);
+    expect(pack.hash).toMatch(/^[0-9a-f]{12}$/);
+  });
+
+  it('skips path-traversal and absolute entries', () => {
+    const pack = loadPackFromZip('z', zip({
+      'assets/nexo/items/../../../../evil.json': '{}',
+      '/assets/nexo/items/abs.json': '{}',
+      'C:/assets/nexo/items/drive.json': '{}',
+      'assets/nexo/items/ok.json': '{}',
+    }));
+    expect(pack.list('')).toEqual(['assets/nexo/items/ok.json']);
+  });
+
+  it('rejects archives over the entry-count or uncompressed-size limits', () => {
+    const many = zip(Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`assets/a/items/${i}.json`, '{}'])));
+    expect(() => loadPackFromZip('z', many, { maxEntries: 4 })).toThrow(PackLimitError);
+    const big = zip({ 'assets/a/textures/big.png': 'x'.repeat(2000) });
+    expect(() => loadPackFromZip('z', big, { maxUncompressedBytes: 1000 })).toThrow(PackLimitError);
   });
 });

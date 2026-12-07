@@ -1,1 +1,5 @@
-{ "packs": [] }
+{
+  "packs": [
+    { "id": "nexo", "url": "http://127.0.0.1:8082/", "parent": "vanilla", "refreshSeconds": 60 }
+  ]
+}

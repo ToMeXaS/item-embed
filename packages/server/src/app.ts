@@ -9,7 +9,19 @@ import {
 import type { PackRegistry } from './registry';
 import { toWire } from './wire';
 
-export interface AppOptions { registry: PackRegistry; viewerDir?: string; cacheSize?: number }
+/** A pack that can be re-fetched on demand (see RemotePackSource). */
+export interface Refreshable { refresh(): Promise<{ changed: boolean; sha1: string }> }
+
+export interface AppOptions {
+  registry: PackRegistry;
+  viewerDir?: string;
+  cacheSize?: number;
+  /** URL-backed packs by id. */
+  sources?: ReadonlyMap<string, Refreshable>;
+  /** Minimum time between manual refreshes of one pack. */
+  refreshCooldownMs?: number;
+  now?: () => number;
+}
 
 const STATUS: Record<ErrorCode, number> = {
   UNKNOWN_ITEM: 404, PACK_NOT_FOUND: 404, BAD_COMPONENTS: 400, UNSUPPORTED_SPECIAL: 422, INTERNAL: 500,
@@ -21,7 +33,10 @@ function first(v: unknown): string | undefined {
 }
 const ITEMS_JSON = /^assets\/([^/]+)\/items\/(.+)\.json$/;
 
-export function buildApp({ registry, viewerDir, cacheSize = 500 }: AppOptions): FastifyInstance {
+export function buildApp({
+  registry, viewerDir, cacheSize = 500, sources = new Map(), refreshCooldownMs = 10_000, now = Date.now,
+}: AppOptions): FastifyInstance {
+  const lastRefresh = new Map<string, number>();
   const app = Fastify({
     logger: process.env.NODE_ENV !== 'test' && !process.env.VITEST,
     // Errors raised before routing (e.g. malformed URL) bypass setErrorHandler.
@@ -66,12 +81,35 @@ export function buildApp({ registry, viewerDir, cacheSize = 500 }: AppOptions): 
       entry = { body: JSON.stringify(toWire(mesh)), etag: `"${createHash('sha1').update(key).digest('hex').slice(0, 16)}"` };
       cache.set(key, entry);
     }
-    reply.header('etag', entry.etag).header('cache-control', 'public, max-age=86400');
+    // URL-backed packs change in place under the same pack id, so clients must revalidate (cheap 304s via ETag).
+    const cacheControl = sources.has(pack.id) ? 'public, no-cache' : 'public, max-age=86400';
+    reply.header('etag', entry.etag).header('cache-control', cacheControl);
     if (req.headers['if-none-match'] === entry.etag) return reply.status(304).send();
     return reply.type('application/json').send(entry.body);
   });
 
   app.get('/api/packs', async () => ({ packs: registry.ids() }));
+
+  app.post('/api/packs/:id/refresh', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    registry.get(id); // 404 for unknown packs
+    const source = sources.get(id);
+    if (!source) return reply.status(400).send({ code: 'BAD_REQUEST', message: `pack "${id}" is not URL-backed` });
+    const wait = (lastRefresh.get(id) ?? -Infinity) + refreshCooldownMs - now();
+    if (wait > 0) {
+      return reply
+        .status(429)
+        .header('retry-after', String(Math.ceil(wait / 1000)))
+        .send({ code: 'RATE_LIMITED', message: `pack "${id}" was refreshed recently; retry later` });
+    }
+    lastRefresh.set(id, now());
+    try {
+      const { changed, sha1 } = await source.refresh();
+      return { pack: id, changed, sha1, hash: registry.get(id).hash };
+    } catch (e) {
+      return reply.status(502).send({ code: 'UPSTREAM_ERROR', message: (e as Error).message });
+    }
+  });
 
   app.get('/api/items', async (req) => {
     const q = req.query as Record<string, unknown>;
