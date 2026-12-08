@@ -94,7 +94,7 @@
     <section class="stage" aria-label="Preview">
       <div class="stage-frame" id="stage-frame" data-bg="transparent">
         <iframe id="frame" title="Embed preview"></iframe>
-        <fieldset class="group options-popover" id="options-group" hidden>
+        <fieldset class="group popover" id="options-group" hidden>
           <legend>Item options</legend>
           <button type="button" class="popover-close" id="options-close" aria-label="Close item options">✕</button>
           <div class="options-grid">
@@ -137,6 +137,13 @@
             <p class="hint">Typing here replaces the options above. <button id="advanced-reset" class="link" type="button">Use the options again</button></p>
           </details>
         </fieldset>
+        <div class="code popover" id="embed-popover" role="dialog" aria-label="Embed code" hidden>
+          <div class="code-head">
+            <span>Embed code</span>
+            <button type="button" class="popover-close" id="embed-close" aria-label="Close embed code">✕</button>
+          </div>
+          <pre><code id="snippet"></code></pre>
+        </div>
       </div>
       <div class="toolbar">
         <div class="swatches" role="radiogroup" aria-label="Background">
@@ -147,17 +154,12 @@
         </div>
         <div class="toolbar-actions">
           <button id="options-toggle" type="button" aria-expanded="false" aria-controls="options-group">Item options <span class="badge" id="options-count" hidden></span></button>
+          <button id="embed-toggle" type="button" aria-expanded="false" aria-controls="embed-popover">Embed code</button>
+          <button id="copy" class="primary" type="button">Copy embed</button>
           <button id="rotate" type="button" aria-pressed="true">Rotating</button>
           <button id="reset" type="button">Reset view</button>
           <button id="download" type="button">Save PNG</button>
         </div>
-      </div>
-      <div class="code">
-        <div class="code-head">
-          <span>Embed code</span>
-          <button id="copy" class="primary small" type="button">Copy</button>
-        </div>
-        <pre><code id="snippet"></code></pre>
       </div>
       <details class="events">
         <summary>Events from the embed <span id="event-count" class="count"></span></summary>

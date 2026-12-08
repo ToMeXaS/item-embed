@@ -158,13 +158,17 @@ details.inline > summary { font-weight: 400; }
 
 /* Preview stage */
 .stage { display: grid; gap: 12px; min-width: 0; align-content: start; }
-/* Item options: a popover over the bottom of the preview, opened from the toolbar; nothing takes space when closed. */
-.options-popover { position: absolute; left: 12px; right: 12px; bottom: 12px; max-height: calc(100% - 24px); overflow: auto; z-index: 2; box-shadow: 0 12px 32px rgb(0 0 0 / 0.22); }
-.options-popover[hidden] { display: none; }
+/* Popovers (item options, embed code): over the bottom of the preview, opened from the toolbar; nothing takes space when closed. */
+.popover { position: absolute; left: 12px; right: 12px; bottom: 12px; max-height: calc(100% - 24px); overflow: auto; z-index: 2; box-shadow: 0 12px 32px rgb(0 0 0 / 0.22); }
+.popover[hidden] { display: none; }
+/* the embed code popover: a fixed-size box that scrolls, so a long link never grows the page */
+.code.popover { display: grid; grid-template-rows: auto minmax(0, 1fr); max-height: min(60%, 260px); top: auto; }
+.code.popover pre { overflow: auto; }
+.code-head .popover-close { position: static; }
 .popover-close { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; padding: 0; border-radius: 8px; line-height: 1; }
 .badge { display: inline-grid; place-items: center; min-width: 1.4em; height: 1.4em; margin-left: 4px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 0.78rem; font-weight: 700; }
 .badge[hidden] { display: none; }
-#options-toggle[aria-expanded='true'] { background: var(--accent-soft); border-color: var(--accent); }
+#options-toggle[aria-expanded='true'], #embed-toggle[aria-expanded='true'] { background: var(--accent-soft); border-color: var(--accent); }
 .options-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px 24px; align-items: center; }
 .stage-frame { position: relative; border: 2px solid var(--frame-edge); border-radius: var(--radius); overflow: hidden; aspect-ratio: 4 / 3; max-height: 62vh; width: 100%; box-shadow: var(--shadow); }
 .stage-frame iframe { display: block; width: 100%; height: 100%; border: 0; }

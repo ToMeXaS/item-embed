@@ -104,3 +104,26 @@ test('item options live in a popover: hidden until opened, closed by Esc, the ba
   await expect(page.locator('#options-toggle')).toBeFocused();
   await expect(page.locator('#snippet')).toContainText('enchantment_glint_override'); // closing keeps the options
 });
+
+test('embed code lives in a popover; a long link never makes the page taller', async ({ page }) => {
+  await page.goto('/api');
+  await page.locator('#grid button').first().waitFor();
+  await expect(page.locator('#embed-popover')).toBeHidden();
+  const before = await page.evaluate(() => document.documentElement.scrollHeight);
+  // a very long components string → a very long embed link
+  await page.locator('#options-toggle').click();
+  await page.locator('#advanced summary').click();
+  await page.fill('#advanced-text', `{custom_name:"${'x'.repeat(600)}"}`);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#snippet')).toContainText('xxxxxxxx');
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(before);
+  // opening it shows the code; the options popover closes (one at a time)
+  await page.locator('#options-toggle').click();
+  await page.locator('#embed-toggle').click();
+  await expect(page.locator('#embed-popover')).toBeVisible();
+  await expect(page.locator('#options-group')).toBeHidden();
+  await expect(page.locator('#snippet')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#embed-popover')).toBeHidden();
+  await expect(page.locator('#embed-toggle')).toBeFocused();
+});

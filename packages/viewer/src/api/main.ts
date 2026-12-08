@@ -396,12 +396,25 @@ $('pack-url').addEventListener('submit', (e) => {
   void loadItems(true);
 });
 
-// ---------- item options popover ----------
+// ---------- popovers over the preview (item options, embed code): one open at a time ----------
+type PopoverName = 'options' | 'embed';
+/** Each popover: its panel, the toolbar button that opens it, and what gets focus when it opens. */
+function popoverParts(name: PopoverName) {
+  return name === 'options'
+    ? { panel: $('options-group'), toggle: $('options-toggle'), close: $('options-close'), focus: $('opt-enchanted') }
+    : { panel: $('embed-popover'), toggle: $('embed-toggle'), close: $('embed-close'), focus: $('embed-close') };
+}
+const POPOVERS: PopoverName[] = ['options', 'embed'];
+function setPopover(name: PopoverName, open: boolean, returnFocus = false) {
+  if (open) for (const other of POPOVERS) if (other !== name) setPopover(other, false);
+  const p = popoverParts(name);
+  p.panel.hidden = !open;
+  p.toggle.setAttribute('aria-expanded', String(open));
+  if (open) p.focus.focus();
+  else if (returnFocus) p.toggle.focus();
+}
 function setOptionsOpen(open: boolean, returnFocus = false) {
-  $('options-group').hidden = !open;
-  $('options-toggle').setAttribute('aria-expanded', String(open));
-  if (open) $<HTMLInputElement>('opt-enchanted').focus();
-  else if (returnFocus) $('options-toggle').focus();
+  setPopover('options', open, returnFocus);
 }
 /** The toolbar button's badge: how many options are set, so they show even with the popover closed. */
 function renderOptionsBadge() {
@@ -412,15 +425,22 @@ function renderOptionsBadge() {
   badge.textContent = String(n);
   $('options-toggle').setAttribute('aria-label', n ? `Item options, ${n} set` : 'Item options');
 }
-$('options-toggle').addEventListener('click', () => setOptionsOpen($('options-group').hidden));
-$('options-close').addEventListener('click', () => setOptionsOpen(false, true));
+for (const name of POPOVERS) {
+  const p = popoverParts(name);
+  p.toggle.addEventListener('click', () => setPopover(name, p.panel.hidden));
+  p.close.addEventListener('click', () => setPopover(name, false, true));
+}
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !$('options-group').hidden) setOptionsOpen(false, true);
+  if (e.key !== 'Escape') return;
+  for (const name of POPOVERS) if (!popoverParts(name).panel.hidden) setPopover(name, false, true);
 });
-// a press outside the popover (and its button) closes it
+// a press outside an open popover (and its button) closes it
 document.addEventListener('pointerdown', (e) => {
   const el = e.target as Node;
-  if (!$('options-group').hidden && !$('options-group').contains(el) && !$('options-toggle').contains(el)) setOptionsOpen(false);
+  for (const name of POPOVERS) {
+    const p = popoverParts(name);
+    if (!p.panel.hidden && !p.panel.contains(el) && !p.toggle.contains(el) && !$('copy').contains(el)) setPopover(name, false);
+  }
 });
 
 // ---------- preview + toolbar ----------
@@ -461,10 +481,12 @@ $('copy').addEventListener('click', async () => {
     await navigator.clipboard.writeText(text);
     button.textContent = 'Copied';
   } catch {
+    // no clipboard access: show the code, selected, for Ctrl+C
+    setPopover('embed', true);
     getSelection()?.selectAllChildren($('snippet'));
     button.textContent = 'Press Ctrl+C';
   }
-  setTimeout(() => (button.textContent = 'Copy'), 1600);
+  setTimeout(() => (button.textContent = 'Copy embed'), 1600);
 });
 
 // ---------- events from the embed ----------
