@@ -35,7 +35,6 @@ export interface AppOptions {
 const STATUS: Record<ErrorCode, number> = {
   UNKNOWN_ITEM: 404, PACK_NOT_FOUND: 404, BAD_COMPONENTS: 400, UNSUPPORTED_SPECIAL: 422, INTERNAL: 500,
 };
-/** Fastify can deliver a repeated query param as an array; use the first string value. */
 /** The form query param: absent → 2d; anything but 2d/3d → undefined (a 400). */
 function parseForm(q: Record<string, unknown>): ItemForm | undefined {
   const v = first(q.form);
@@ -45,6 +44,7 @@ const BAD_FORM = { code: 'BAD_REQUEST', message: 'form must be 2d or 3d' } as co
 /** Only a 3D form joins cache keys, so every 2D key (and ETag) stays what it was. */
 const formKey = (form: ItemForm) => (form === '3d' ? { form } : {});
 
+/** Fastify can deliver a repeated query param as an array; use the first string value. */
 function first(v: unknown): string | undefined {
   const x = Array.isArray(v) ? v[0] : v;
   return typeof x === 'string' ? x : undefined;
