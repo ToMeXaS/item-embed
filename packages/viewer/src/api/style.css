@@ -106,13 +106,15 @@ details.inline > summary { font-weight: 400; }
   background: #8b8b8b; border: 2px solid; border-color: #373737 #ffffff #ffffff #373737;
 }
 .mc-slot img, .inventory-grid img { width: 32px; height: 32px; image-rendering: pixelated; }
-.inventory { background: #c6c6c6; padding: 8px; border: 3px solid; border-color: #ffffff #555555 #555555 #ffffff; border-radius: 4px; }
-.inventory-grid { display: grid; grid-template-columns: repeat(auto-fill, 40px); gap: 0; justify-content: center; max-height: 248px; overflow-y: auto; scrollbar-width: none; }
+.inventory { display: flex; gap: 6px; align-items: stretch; background: #c6c6c6; padding: 8px; border: 3px solid; border-color: #ffffff #555555 #555555 #ffffff; border-radius: 4px; }
+.inventory-grid { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, 40px); grid-auto-rows: 40px; gap: 0; justify-content: center; height: 240px; overflow-y: auto; scrollbar-width: none; }
 .inventory-grid::-webkit-scrollbar { display: none; }
-/* No scrollbar, so fade an edge while more slots lie beyond it (classes toggled from main.ts). */
-.inventory-grid { --fade-top: #000; --fade-bottom: #000; mask-image: linear-gradient(to bottom, var(--fade-top), #000 40px, #000 calc(100% - 40px), var(--fade-bottom)); }
-.inventory-grid.more-above { --fade-top: transparent; }
-.inventory-grid.more-below { --fade-bottom: transparent; }
+/* Creative-inventory scrollbar: a recessed track and a raised stone handle (greyed out when nothing scrolls). */
+.mc-scroll { position: relative; flex: none; width: 28px; background: #8b8b8b; border: 2px solid; border-color: #373737 #ffffff #ffffff #373737; touch-action: none; cursor: pointer; }
+.mc-scroll-thumb { position: absolute; top: 0; left: 0; width: 24px; height: 30px; background: #c6c6c6; border: 2px solid; border-color: #ffffff #555555 #555555 #ffffff; box-sizing: border-box; }
+.mc-scroll.dragging .mc-scroll-thumb { background: #d4d4d4; }
+.mc-scroll.disabled { cursor: default; }
+.mc-scroll.disabled .mc-scroll-thumb { background: #a0a0a0; border-color: #c6c6c6 #6f6f6f #6f6f6f #c6c6c6; }
 .inventory-grid button:hover { background: #a9a9a9; }
 .inventory-grid button[aria-selected='true'] { background: #a9a9a9; box-shadow: inset 0 0 0 2px var(--accent); }
 .inventory-grid:empty::after { content: 'No items match'; grid-column: 1 / -1; padding: 24px 8px; color: #373737; text-align: center; font-size: 0.92rem; }

@@ -2,6 +2,7 @@ import { componentsOf, embedUrl, initialState, packQuery, SLOTS, type Backdrop, 
 import { filterItems, namespaces, variantKey, type Variant } from './item-filter';
 import { DEFAULT_OPTIONS, isArmor, TRIM_MATERIALS, TRIM_PATTERNS } from './item-options';
 import { pickItemForPack } from './pack-items';
+import { attachScrollbar } from './mc-scrollbar';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const origin = location.origin;
@@ -135,7 +136,7 @@ function renderGrid() {
       return b;
     }),
   );
-  updateGridFade();
+  syncGridScrollbar();
   const note = $('grid-note');
   if (matches.length > gridLimit) {
     note.replaceChildren(`Showing ${gridLimit} of ${matches.length}. `, moreButton());
@@ -156,14 +157,8 @@ function moreButton() {
   return b;
 }
 
-/** Fades the grid's top/bottom edge while there is more to scroll to in that direction (the scrollbar is hidden). */
-function updateGridFade() {
-  const grid = $('grid');
-  grid.classList.toggle('more-above', grid.scrollTop > 2);
-  grid.classList.toggle('more-below', grid.scrollTop + grid.clientHeight < grid.scrollHeight - 2);
-}
-$('grid').addEventListener('scroll', updateGridFade, { passive: true });
-window.addEventListener('resize', updateGridFade);
+/** Creative-inventory scrollbar beside the grid; call after the grid's content changes. */
+const syncGridScrollbar = attachScrollbar($('grid'), $('grid-track'), $('grid-thumb'));
 
 $('grid').addEventListener('click', (e) => {
   const button = (e.target as HTMLElement).closest('button[data-id]') as HTMLButtonElement | null;
