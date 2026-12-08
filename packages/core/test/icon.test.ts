@@ -24,7 +24,7 @@ const pack = fixturePack({
   [`${A}textures/block/stone.png`]: makePng(4, 4, () => [200, 200, 200, 255]),
   [`${A}textures/block/plank.png`]: makePng(4, 4, () => [160, 120, 60, 255]),
   // special model (e.g. chest): icon from its base model's particle
-  [`${A}items/chest.json`]: { model: { type: 'minecraft:special', base: 'item/chest', model: { type: 'minecraft:chest' } } },
+  [`${A}items/chest.json`]: { model: { type: 'minecraft:special', base: 'item/chest', model: { type: 'minecraft:mystery' } } },
   [`${A}models/item/chest.json`]: { textures: { particle: 'block/plank' } },
   [`${A}items/nothing.json`]: { model: { type: 'minecraft:empty' } },
 });
@@ -54,7 +54,7 @@ describe('itemIcon', () => {
     expect(top).toBeGreaterThan(side);
   });
 
-  it("uses a special model's base model (chests, heads, shields…), flat when it has no geometry", () => {
+  it("falls back to an unsupported special model's base model (its particle texture)", () => {
     expect(px(itemIcon(pack, 'chest', {}, { size: 16 }), 0, 0)).toEqual([160, 120, 60, 255]);
   });
 

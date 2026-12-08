@@ -75,10 +75,12 @@ describe('evaluateItem', () => {
     expect(r.warnings.map((w) => w.code)).toEqual(['MISSING_MODEL']);
   });
 
-  it('special → placeholder + UNSUPPORTED_SPECIAL', () => {
+  it('special → placeholder carrying the renderer settings (the renderer draws or warns)', () => {
     const r = evaluateItem(pack, 'special', ctx());
     expect(models(r)).toEqual(['<special>']);
-    expect(r.warnings[0].code).toBe('UNSUPPORTED_SPECIAL');
+    const part = r.parts[0];
+    expect(part.kind === 'placeholder' && part.special?.type).toBeTruthy();
+    expect(r.warnings).toEqual([]);
   });
 
   it('unknown property → false + UNSUPPORTED_PROPERTY', () => {

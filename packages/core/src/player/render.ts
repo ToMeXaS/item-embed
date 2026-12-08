@@ -44,9 +44,12 @@ const ARMOR_SLOTS: ArmorSlot[] = ['boots', 'leggings', 'chestplate', 'helmet'];
 function helmetKind(pack: Pack, entry: SlotItem): { kind: 'armour' | 'head_item' } | { kind: 'special'; warnings: Warning[] } {
   const eq = entry.components.equippable;
   if (eq && (eq.asset_id || stripNs(eq.slot) !== 'head')) return { kind: 'armour' };
-  const { parts, warnings } = evaluateItem(pack, entry.item, { components: entry.components, display: 'head', use: 0 });
-  if (parts.some((p) => p.kind === 'placeholder' && p.reason === 'special')) {
-    return { kind: 'special', warnings: warnings.filter((w) => w.code === 'UNSUPPORTED_SPECIAL') };
+  const { parts } = evaluateItem(pack, entry.item, { components: entry.components, display: 'head', use: 0 });
+  const special = parts.find((p) => p.kind === 'placeholder' && p.reason === 'special');
+  if (special && special.kind === 'placeholder') {
+    // worn skulls use Minecraft's CustomHeadLayer placement, which is not ported yet
+    const type = String(special.special?.type ?? 'unknown');
+    return { kind: 'special', warnings: [{ code: 'UNSUPPORTED_SPECIAL', message: `special model "${type}" is not supported on the head yet` }] };
   }
   if (eq) return { kind: 'head_item' };
   const resolver = new ModelResolver(pack);

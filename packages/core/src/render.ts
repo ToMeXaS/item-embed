@@ -12,6 +12,7 @@ import { separateCoplanar } from './coplanar';
 import { isTranslucent, toMeshQuads } from './mesh-quads';
 import { armourItemMesh, armourSlotOf, type ItemForm } from './form3d';
 import { assetPath, withNs } from './ids';
+import { specialSolids } from './special';
 
 export interface ItemMesh {
   item: string;
@@ -77,6 +78,24 @@ export function renderItem(pack: Pack, itemId: string, options: RenderOptions = 
   let first: ResolvedModel | undefined;
 
   for (const part of parts) {
+    if (part.kind === 'placeholder' && part.reason === 'special') {
+      // Special models: the game's entity model; display transforms come from the base model, as in Minecraft
+      const drawn = part.special ? specialSolids(part.special) : undefined;
+      if (!drawn) {
+        warnings.push({ code: 'UNSUPPORTED_SPECIAL', message: `special model "${String(part.special?.type ?? 'unknown')}" is not supported yet` });
+        image(MISSING_TEXTURE);
+        solids.push(placeholderQuads());
+        continue;
+      }
+      for (const solid of drawn.solids) for (const q of solid) image(q.texture);
+      solids.push(...drawn.solids);
+      const base = part.base ? resolver.resolve(part.base) : undefined;
+      if (base) {
+        first ??= base;
+        resolvedModels.push(base.id);
+      }
+      continue;
+    }
     const model = part.kind === 'model' ? resolver.resolve(part.model) : undefined;
     if (part.kind === 'model' && !model) warnings.push({ code: 'MISSING_MODEL', message: `missing model ${part.model}` });
     if (!model) {

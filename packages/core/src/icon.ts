@@ -7,6 +7,7 @@ import { resolveTint } from './tints';
 import { decodePng, loadTexture, missingImage, type RGBAImage } from './textures';
 import { renderItem } from './render';
 import { rasterize } from './raster';
+import { specialSolids } from './special';
 import { supportsForm3d, type ItemForm } from './form3d';
 import { WHITE } from './geometry';
 import { FACE_NAMES } from './types';
@@ -70,8 +71,15 @@ export function itemIcon(pack: Pack, itemId: string, components: Components = {}
   const resolver = new ModelResolver(pack);
 
   // 3D: every part is a plain model (special renderers have no mesh here) and at least one has elements.
-  const models = parts.map((p) => (p.kind === 'model' ? resolver.resolve(p.model) : undefined));
-  if (models.every(Boolean) && models.some((m) => !m!.generated && m!.elements.length > 0)) {
+  // 3D when every part can be drawn (plain models, supported special models) and one has geometry
+  const drawable = parts.map((p) => {
+    if (p.kind === 'model') {
+      const m = resolver.resolve(p.model);
+      return m ? { solid: !m.generated && m.elements.length > 0 } : undefined;
+    }
+    return p.reason === 'special' && p.special && specialSolids(p.special) ? { solid: true } : undefined;
+  });
+  if (drawable.every(Boolean) && drawable.some((d) => d!.solid)) {
     const mesh = renderItem(pack, itemId, { components, display: 'gui' });
     const icon = rasterize({ quads: mesh.quads, atlas: decodePng(mesh.atlas.png), display: mesh.display.gui, guiLight: mesh.guiLight }, size);
     if (icon.data.some((v, i) => i % 4 === 3 && v > 0)) return icon;

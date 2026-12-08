@@ -9,7 +9,14 @@ export interface EvalContext { components: Components; display: DisplayContext; 
 export interface TintSource { type: string; [key: string]: unknown }
 export type ResolvedPart =
   | { kind: 'model'; model: string; tints: TintSource[] }
-  | { kind: 'placeholder'; reason: 'special' | 'missing'; /** a special model's base model (particle/icon) */ base?: string };
+  | {
+      kind: 'placeholder';
+      reason: 'special' | 'missing';
+      /** a special model's base model (display transforms, particle/icon) */
+      base?: string;
+      /** a special model's renderer settings (its model object: type, texture, kind…) */
+      special?: Record<string, unknown>;
+    };
 
 type Node = Record<string, unknown>;
 const MAX_NESTING = 64;
@@ -72,9 +79,13 @@ function evalNode(node: unknown, ctx: EvalContext, parts: ResolvedPart[], warnin
     case 'bundle/selected_item':
       return;
     case 'special': {
-      const special = isNode(node.model) ? String(node.model.type) : 'unknown';
-      parts.push({ kind: 'placeholder', reason: 'special', ...(typeof node.base === 'string' ? { base: withNs(node.base) } : {}) });
-      warnings.push({ code: 'UNSUPPORTED_SPECIAL', message: `special model "${special}" is not supported yet` });
+      // drawn by the renderer when it supports the type (it warns otherwise)
+      parts.push({
+        kind: 'placeholder',
+        reason: 'special',
+        special: isNode(node.model) ? node.model : { type: 'unknown' },
+        ...(typeof node.base === 'string' ? { base: withNs(node.base) } : {}),
+      });
       return;
     }
     default:
