@@ -101,8 +101,10 @@ describe('renderItem form 3d', () => {
     expect(twin).toBeDefined();
   });
 
-  it('renders elytra wings', () => {
-    expect(renderItem(pack, 'nexo:forest_elytra', { form: '3d' }).quads.length).toBe(24);
+  it('renders elytra wings, seen from behind (they are worn on the back)', () => {
+    const m = renderItem(pack, 'nexo:forest_elytra', { form: '3d' });
+    expect(m.quads.length).toBe(24);
+    expect(m.display.gui!.rotation[1]).toBeCloseTo(renderItem(pack, 'iron_chestplate', { form: '3d' }).display.gui!.rotation[1] + 180, 6);
   });
 
   it('falls back to 2D with a NO_3D_FORM warning', () => {

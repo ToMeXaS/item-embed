@@ -44,6 +44,11 @@ export const ARMOUR_DISPLAY: Partial<Record<DisplayContext, Transform>> = {
   fixed: IDENTITY,
 };
 
+/** Elytra are worn on the back: the same views turned around, so the wings' outside faces the camera. */
+const fromBehind = (display: Partial<Record<DisplayContext, Transform>>) =>
+  Object.fromEntries(Object.entries(display).map(([k, t]) => [k, { ...t, rotation: [t!.rotation[0], t!.rotation[1] + 180, t!.rotation[2]] }])) as Partial<Record<DisplayContext, Transform>>;
+const WINGS_DISPLAY = fromBehind(ARMOUR_DISPLAY);
+
 /** An armour item as its worn pieces (no body inside), centred and fitted into item space (0–16). */
 export function armourItemMesh(pack: Pack, itemId: string, components: Components, worn: { slot: ArmorSlot; assetId: string }): ItemMesh {
   const warnings: Warning[] = [];
@@ -90,7 +95,7 @@ export function armourItemMesh(pack: Pack, itemId: string, components: Component
     atlas: { png: atlas.png, width: atlas.width, height: atlas.height },
     glint: hasGlint(components),
     glintTexture: pack.read(assetPath('minecraft:misc/enchanted_glint_item', 'textures', '.png')),
-    display: ARMOUR_DISPLAY,
+    display: parts.every((p) => p.bone.startsWith('wing')) ? WINGS_DISPLAY : ARMOUR_DISPLAY,
     guiLight: 'side',
     resolvedModels: [`equipment:${worn.assetId}`],
     warnings,
