@@ -1,0 +1,91 @@
+import { describe, it, expect } from 'vitest';
+import { buildComponents, DEFAULT_OPTIONS, isArmor } from '../src/api/item-options';
+import { componentsOf, embedUrl, initialState, packQuery, type PlaygroundState } from '../src/api/embed-url';
+import { filterItems, namespaces } from '../src/api/item-filter';
+
+describe('buildComponents', () => {
+  it('is empty for default options', () => {
+    expect(buildComponents(DEFAULT_OPTIONS)).toBe('');
+  });
+
+  it('turns options into SNBT the API understands', () => {
+    expect(buildComponents({ ...DEFAULT_OPTIONS, enchanted: true })).toBe('{enchantment_glint_override:true}');
+    expect(buildComponents({ ...DEFAULT_OPTIONS, dye: '#ff8000' })).toBe('{dyed_color:16744448}');
+    expect(buildComponents({ ...DEFAULT_OPTIONS, trimMaterial: 'gold', trimPattern: 'sentry' })).toBe('{trim:{material:"minecraft:gold",pattern:"minecraft:sentry"}}');
+    expect(buildComponents({ ...DEFAULT_OPTIONS, damage: 0.25 })).toBe('{damage:25,max_damage:100}');
+    expect(buildComponents({ ...DEFAULT_OPTIONS, enchanted: true, dye: '#000001', damage: 1 })).toBe('{enchantment_glint_override:true,dyed_color:1,damage:100,max_damage:100}');
+  });
+
+  it('only emits a trim when both material and pattern are chosen', () => {
+    expect(buildComponents({ ...DEFAULT_OPTIONS, trimMaterial: 'gold' })).toBe('');
+  });
+});
+
+describe('isArmor', () => {
+  it('recognises wearable armour ids, including custom namespaces', () => {
+    expect(['diamond_helmet', 'minecraft:iron_chestplate', 'nexo:forest_leggings', 'nexo:forest_boots', 'turtle_helmet'].every(isArmor)).toBe(true);
+    expect(['diamond_sword', 'nexo:sofa', 'elytra'].some(isArmor)).toBe(false);
+  });
+});
+
+describe('embedUrl / packQuery', () => {
+  const base = initialState();
+
+  it('item view: only non-default parameters', () => {
+    expect(embedUrl('https://x.test', base)).toBe('https://x.test/embed/?item=diamond_sword');
+    const s: PlaygroundState = { ...base, item: { ...base.item, options: { ...DEFAULT_OPTIONS, enchanted: true } }, display: 'ground', bg: 'dark', rotate: false };
+    expect(embedUrl('https://x.test', s)).toBe('https://x.test/embed/?item=diamond_sword&components=%7Benchantment_glint_override%3Atrue%7D&display=ground&bg=1c2226&auto_rotate=0');
+  });
+
+  it('advanced SNBT overrides the option controls', () => {
+    const s = { ...base, item: { ...base.item, options: { ...DEFAULT_OPTIONS, enchanted: true }, advanced: '{damage:3}' } };
+    expect(componentsOf(s.item)).toBe('{damage:3}');
+  });
+
+  it('registered and URL packs (with an optional sha1 pin)', () => {
+    expect(packQuery({ ...base, pack: { mode: 'registered', id: 'nexo' } }).toString()).toBe('pack=nexo');
+    expect(packQuery(base).toString()).toBe('');
+    const url = { ...base, pack: { mode: 'url' as const, url: 'https://acme.net/p.zip', sha1: '' } };
+    expect(packQuery(url).toString()).toBe('pack=https%3A%2F%2Facme.net%2Fp.zip');
+    expect(packQuery({ ...url, pack: { ...url.pack, sha1: 'a'.repeat(40) } }).get('pack_sha1')).toBe('a'.repeat(40));
+    expect(embedUrl('https://x.test', url)).toBe('https://x.test/embed/?pack=https%3A%2F%2Facme.net%2Fp.zip&item=diamond_sword');
+  });
+
+  it('player view: skin, model and filled slots with their components', () => {
+    const s: PlaygroundState = {
+      ...base,
+      view: 'player',
+      skin: 'Notch',
+      model: 'slim',
+      slots: { ...base.slots, helmet: { item: 'nexo:forest_helmet', options: DEFAULT_OPTIONS, advanced: null }, chestplate: { item: 'iron_chestplate', options: { ...DEFAULT_OPTIONS, trimMaterial: 'gold', trimPattern: 'sentry' }, advanced: null } },
+    };
+    const url = new URL(embedUrl('https://x.test', s));
+    expect(url.searchParams.get('view')).toBe('player');
+    expect(url.searchParams.get('skin')).toBe('Notch');
+    expect(url.searchParams.get('model')).toBe('slim');
+    expect(url.searchParams.get('helmet')).toBe('nexo:forest_helmet');
+    expect(url.searchParams.get('chestplate_components')).toBe('{trim:{material:"minecraft:gold",pattern:"minecraft:sentry"}}');
+    expect(url.searchParams.has('item')).toBe(false);
+    expect(url.searchParams.has('boots')).toBe(false);
+  });
+});
+
+describe('filterItems / namespaces', () => {
+  const ids = ['minecraft:diamond_sword', 'minecraft:diamond_helmet', 'minecraft:carved_pumpkin', 'nexo:forest_helmet', 'nexo:sofa', 'minecraft:elytra'];
+
+  it('lists namespaces, custom first', () => {
+    expect(namespaces(ids)).toEqual(['nexo', 'minecraft']);
+  });
+
+  it('filters by search text (id words, any order) and namespace', () => {
+    expect(filterItems(ids, { query: 'helm' })).toEqual(['nexo:forest_helmet', 'minecraft:diamond_helmet']);
+    expect(filterItems(ids, { query: 'helmet diamond' })).toEqual(['minecraft:diamond_helmet']);
+    expect(filterItems(ids, { namespace: 'nexo' })).toEqual(['nexo:forest_helmet', 'nexo:sofa']);
+  });
+
+  it('filters by player slot', () => {
+    expect(filterItems(ids, { slot: 'helmet' })).toEqual(['nexo:forest_helmet', 'minecraft:carved_pumpkin', 'minecraft:diamond_helmet']);
+    expect(filterItems(ids, { slot: 'chestplate' })).toEqual(['minecraft:elytra']);
+    expect(filterItems(ids, { slot: 'mainhand' })).toHaveLength(ids.length);
+  });
+});

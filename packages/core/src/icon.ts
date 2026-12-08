@@ -49,6 +49,8 @@ function firstFaceTexture(model: ResolvedModel): string | undefined {
 export function itemIcon(pack: Pack, itemId: string, components: Components = {}): RGBAImage {
   const ctx: EvalContext = { components, display: 'gui', use: 0 };
   const { parts } = evaluateItem(pack, itemId, ctx);
+  // Items that draw nothing (`minecraft:empty`, e.g. invisible GUI icons) get an honest empty slot.
+  if (parts.length === 0) return { width: 16, height: 16, data: new Uint8Array(16 * 16 * 4) };
   const resolver = new ModelResolver(pack);
   for (const part of parts) {
     const modelId = part.kind === 'model' ? part.model : part.base;

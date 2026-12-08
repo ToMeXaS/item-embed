@@ -25,6 +25,7 @@ const pack = fixturePack({
   // special model (e.g. chest): icon from its base model's particle
   [`${A}items/chest.json`]: { model: { type: 'minecraft:special', base: 'item/chest', model: { type: 'minecraft:chest' } } },
   [`${A}models/item/chest.json`]: { textures: { particle: 'block/plank' } },
+  [`${A}items/nothing.json`]: { model: { type: 'minecraft:empty' } },
 });
 
 describe('itemIcon', () => {
@@ -43,6 +44,12 @@ describe('itemIcon', () => {
 
   it("uses a special model's base model (chests, heads, shields…)", () => {
     expect(px(itemIcon(pack, 'chest'), 0, 0)).toEqual([160, 120, 60, 255]);
+  });
+
+  it('items that draw nothing (type empty) get a fully transparent icon, not the missing texture', () => {
+    const icon = itemIcon(pack, 'nothing');
+    expect([icon.width, icon.height]).toEqual([16, 16]);
+    expect([...icon.data].every((v) => v === 0)).toBe(true);
   });
 
   it('unknown items throw UNKNOWN_ITEM', () => {

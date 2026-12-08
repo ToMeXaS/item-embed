@@ -1,0 +1,58 @@
+import { test, expect } from '@playwright/test';
+import { existsSync } from 'node:fs';
+
+test.skip(!existsSync('.cache/vanilla-1.21.11/assets/minecraft/items'), 'run `pnpm fetch-vanilla` first');
+
+test('picking an item from the inventory grid updates the preview and the embed code', async ({ page }) => {
+  await page.goto('/api');
+  await page.selectOption('#pack-select', 'fixtures');
+  await expect(page.locator('#pack-status')).toContainText('from this pack');
+  await page.locator('#grid button[data-id="zf:packed_cube"]').click();
+  await expect(page.locator('#picked-id')).toHaveText('zf:packed_cube');
+  await expect(page.locator('#snippet')).toContainText('pack=fixtures&item=zf%3Apacked_cube');
+  await expect(page.locator('#frame')).toHaveAttribute('src', /item=zf%3Apacked_cube/);
+  await expect(page.locator('#log')).toContainText('"type":"mcr:loaded","item":"zf:packed_cube"', { timeout: 30_000 });
+});
+
+test('item options are written as components', async ({ page }) => {
+  await page.goto('/api');
+  await page.locator('#grid button').first().waitFor();
+  await page.locator('#opt-enchanted').check();
+  await expect(page.locator('#snippet')).toContainText('components=%7Benchantment_glint_override%3Atrue%7D');
+  await expect(page.locator('#advanced-text')).toHaveValue('{enchantment_glint_override:true}');
+});
+
+test('a pack URL that is not allowed explains why', async ({ page }) => {
+  await page.goto('/api');
+  await page.locator('#grid button').first().waitFor();
+  await page.locator('[data-pack-mode="url"]').click();
+  await page.fill('#pack-url-input', 'http://example.com/pack.zip');
+  await page.locator('#pack-load').click();
+  await expect(page.locator('#pack-status')).toHaveAttribute('data-state', 'error');
+  await expect(page.locator('#pack-status')).toContainText('must use https');
+});
+
+test('in dark mode the embed stays transparent over the page', async ({ browser }) => {
+  const context = await browser.newContext({ colorScheme: 'dark' });
+  const page = await context.newPage();
+  await page.goto('/api');
+  await page.locator('#log li').first().waitFor({ state: 'attached', timeout: 30_000 }); // embed loaded (log is collapsed)
+  const png = await page.locator('#stage-frame').screenshot();
+  // sample the top-left corner (backdrop only, no item there): must be the dark checkerboard, not a white iframe
+  const brightness = await page.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.width;
+    c.height = img.height;
+    const ctx = c.getContext('2d')!;
+    ctx.drawImage(img, 0, 0);
+    const d = ctx.getImageData(4, 4, 30, 30).data;
+    let sum = 0;
+    for (let i = 0; i < d.length; i += 4) sum += (d[i] + d[i + 1] + d[i + 2]) / 3;
+    return sum / (d.length / 4);
+  }, png.toString('base64'));
+  expect(brightness).toBeLessThan(90);
+  await context.close();
+});

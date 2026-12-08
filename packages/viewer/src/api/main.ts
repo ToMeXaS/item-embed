@@ -1,121 +1,401 @@
-import { itemOptions, pickItemForPack } from './pack-items';
+import { componentsOf, embedUrl, initialState, packQuery, SLOTS, type Backdrop, type Slot, type Target } from './embed-url';
+import { filterItems, namespaces } from './item-filter';
+import { DEFAULT_OPTIONS, isArmor, TRIM_MATERIALS, TRIM_PATTERNS } from './item-options';
+import { pickItemForPack } from './pack-items';
 
-const form = document.getElementById('controls') as HTMLFormElement;
-const frame = document.getElementById('frame') as HTMLIFrameElement;
-const snippet = document.getElementById('snippet')!;
-const quick = document.getElementById('quick-snippet')!;
-const log = document.getElementById('log')!;
-const shot = document.getElementById('shot') as HTMLImageElement;
-const items = document.getElementById('items') as HTMLDataListElement;
-const packSelect = document.getElementById('pack') as HTMLSelectElement;
-const itemInput = form.elements.namedItem('item') as HTMLInputElement;
-const viewSelect = document.getElementById('view') as HTMLSelectElement;
-const itemFields = document.getElementById('item-fields') as HTMLDivElement;
-const playerFields = document.getElementById('player-fields') as HTMLDivElement;
-const PLAYER_KEYS = ['skin', 'model', 'helmet', 'chestplate', 'leggings', 'boots', 'mainhand', 'offhand',
-  'helmet_components', 'chestplate_components', 'leggings_components', 'boots_components', 'mainhand_components', 'offhand_components'];
-
-function syncViewFields(): void {
-  const player = viewSelect.value === 'player';
-  itemFields.hidden = player;
-  playerFields.hidden = !player;
-}
-viewSelect.addEventListener('change', syncViewFields);
-
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const origin = location.origin;
-quick.textContent = `<iframe src="${origin}/embed/?item=diamond_sword" width="320" height="320" style="border:0"></iframe>`;
+const state = initialState();
+let activeSlot: Slot = 'chestplate';
+let items: string[] = [];
+let namespaceFilter = '';
+let gridLimit = 240;
 
-function embedUrl(): string {
-  const data = new FormData(form);
-  const q = new URLSearchParams();
-  const pack = String(data.get('pack') ?? 'vanilla');
-  if (pack !== 'vanilla') q.set('pack', pack);
-  if (data.get('view') === 'player') {
-    q.set('view', 'player');
-    for (const key of PLAYER_KEYS) {
-      const value = String(data.get(key) ?? '').trim();
-      if (value && !(key === 'model' && value === 'auto')) q.set(key, value);
+const SLOT_LABELS: Record<Slot, string> = {
+  helmet: 'Helmet', chestplate: 'Chest', leggings: 'Legs', boots: 'Boots', mainhand: 'Main hand', offhand: 'Off hand',
+};
+
+/** The item or player slot the picker and options currently edit. */
+const target = (): Target => (state.view === 'item' ? state.item : state.slots[activeSlot]);
+
+const iconUrl = (id: string) => {
+  const q = packQuery(state);
+  return `/api/item/${encodeURIComponent(id)}/icon.png${q.toString() ? `?${q}` : ''}`;
+};
+
+// ---------- theme ----------
+function storedTheme(): string | null {
+  try { return localStorage.getItem('mcr-theme'); } catch { return null; }
+}
+function applyTheme(theme: string | null) {
+  if (theme) document.documentElement.dataset.theme = theme;
+  const dark = theme ? theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  $('theme').setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
+}
+$('theme').addEventListener('click', () => {
+  const current = document.documentElement.dataset.theme ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  const next = current === 'dark' ? 'light' : 'dark';
+  try { localStorage.setItem('mcr-theme', next); } catch { /* private mode: theme just isn't remembered */ }
+  applyTheme(next);
+});
+applyTheme(storedTheme());
+
+// ---------- status ----------
+function setStatus(state: 'ok' | 'error' | 'loading' | '', text: string) {
+  const el = $('pack-status');
+  el.dataset.state = state;
+  el.textContent = text;
+}
+
+// ---------- items ----------
+async function loadItems(pickNew: boolean): Promise<void> {
+  const q = packQuery(state);
+  setStatus('loading', 'Loading items…');
+  try {
+    const res = await fetch(`/api/items${q.toString() ? `?${q}` : ''}`);
+    const body = await res.json();
+    if (!res.ok) {
+      items = [];
+      setStatus('error', body.message ?? `The server answered ${res.status}`);
+    } else {
+      items = (body.items as string[]).filter((id) => id !== 'minecraft:air'); // nothing to show or wear
+      const custom = items.filter((i) => !i.startsWith('minecraft:')).length;
+      setStatus('ok', custom ? `${items.length} items, ${custom} from this pack` : `${items.length} items`);
+      if (pickNew && state.view === 'item') state.item.item = pickItemForPack(state.item.item, items);
     }
-    for (const key of ['bg', 'glint', 'auto_rotate']) {
-      const value = String(data.get(key) ?? '').trim();
-      if (value) q.set(key, value);
-    }
-  } else {
-    for (const key of ['item', 'components', 'display', 'bg', 'glint', 'auto_rotate']) {
-      const value = String(data.get(key) ?? '').trim();
-      if (value) q.set(key, value);
-    }
+  } catch {
+    items = [];
+    setStatus('error', "Couldn't reach the server. Check your connection and try again.");
   }
-  if (data.get('ui')) q.set('ui', '1');
-  return `${origin}/embed/?${q}`;
+  namespaceFilter = '';
+  gridLimit = 240;
+  renderChips();
+  renderGrid();
+  renderTarget();
+  update();
 }
 
-function update(): void {
-  const url = embedUrl();
-  if (frame.src !== url) frame.src = url;
-  snippet.textContent = `<iframe src="${url}" width="320" height="320" style="border:0"></iframe>`;
+function renderChips() {
+  const chips = $('ns-chips');
+  const list = namespaces(items);
+  chips.replaceChildren(
+    ...(list.length > 1 ? ['', ...list] : []).map((ns) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = ns || 'All';
+      b.setAttribute('aria-pressed', String(ns === namespaceFilter));
+      b.addEventListener('click', () => {
+        namespaceFilter = ns;
+        gridLimit = 240;
+        renderChips();
+        renderGrid();
+      });
+      return b;
+    }),
+  );
 }
 
-let timer: number | undefined;
-form.addEventListener('input', () => {
-  clearTimeout(timer);
-  timer = window.setTimeout(update, 300);
+function renderGrid() {
+  const matches = filterItems(items, {
+    query: ($('search') as HTMLInputElement).value,
+    namespace: namespaceFilter || undefined,
+    slot: state.view === 'player' ? activeSlot : undefined,
+  });
+  const selected = target().item;
+  const grid = $('grid');
+  grid.replaceChildren(
+    ...matches.slice(0, gridLimit).map((id) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('role', 'option');
+      b.setAttribute('aria-selected', String(id === selected || id === `minecraft:${selected}`));
+      b.title = id.replace(/^minecraft:/, '');
+      b.dataset.id = id;
+      const img = document.createElement('img');
+      img.loading = 'lazy';
+      img.alt = '';
+      img.src = iconUrl(id);
+      b.append(img);
+      return b;
+    }),
+  );
+  const note = $('grid-note');
+  if (matches.length > gridLimit) {
+    note.replaceChildren(`Showing ${gridLimit} of ${matches.length}. `, moreButton());
+  } else {
+    note.textContent = items.length ? `${matches.length} shown` : '';
+  }
+}
+
+function moreButton() {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'link';
+  b.textContent = 'Show more';
+  b.addEventListener('click', () => {
+    gridLimit += 480;
+    renderGrid();
+  });
+  return b;
+}
+
+$('grid').addEventListener('click', (e) => {
+  const button = (e.target as HTMLElement).closest('button[data-id]') as HTMLButtonElement | null;
+  if (!button) return;
+  const id = button.dataset.id!;
+  target().item = id.startsWith('minecraft:') ? id.slice('minecraft:'.length) : id;
+  renderGrid();
+  renderTarget();
+  renderSlotTabs();
+  update();
 });
 
-form.querySelectorAll<HTMLButtonElement>('[data-send]').forEach((button) =>
-  button.addEventListener('click', () => {
-    const type = button.dataset.send!;
-    const msg = type === 'mcr:screenshot' ? { type, id: String(Date.now()), size: 256 } : { type };
-    addLog('→', msg);
-    frame.contentWindow?.postMessage(msg, origin);
+let searchTimer: number | undefined;
+$('search').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = window.setTimeout(() => {
+    gridLimit = 240;
+    renderGrid();
+  }, 120);
+});
+
+// ---------- the edited item / slot ----------
+function renderTarget() {
+  const t = target();
+  $('picker-title').textContent = state.view === 'item' ? 'Item' : `${SLOT_LABELS[activeSlot]} slot`;
+  $('picked-id').textContent = t.item || 'Empty: pick an item below';
+  const icon = $<HTMLImageElement>('picked-icon');
+  if (t.item) icon.src = iconUrl(t.item);
+  else icon.removeAttribute('src');
+  $('clear-slot').hidden = state.view === 'item' || !t.item;
+  $('trim-row').hidden = !isArmor(t.item);
+  $('display-field').hidden = state.view === 'player';
+  $('options-group').hidden = !t.item;
+  const o = t.options;
+  ($('opt-enchanted') as HTMLInputElement).checked = o.enchanted;
+  ($('opt-dye-on') as HTMLInputElement).checked = o.dye !== null;
+  ($('opt-dye') as HTMLInputElement).disabled = o.dye === null;
+  if (o.dye) ($('opt-dye') as HTMLInputElement).value = o.dye;
+  ($('opt-trim-material') as HTMLSelectElement).value = o.trimMaterial;
+  ($('opt-trim-pattern') as HTMLSelectElement).value = o.trimPattern;
+  ($('opt-damage') as HTMLInputElement).value = String(Math.round(o.damage * 100));
+  renderDamageLabel();
+  renderAdvanced();
+}
+
+function renderDamageLabel() {
+  const v = Number(($('opt-damage') as HTMLInputElement).value);
+  $('opt-damage-out').textContent = v === 0 ? 'New' : v >= 100 ? 'Broken' : `${v}%`;
+}
+
+function renderAdvanced() {
+  const t = target();
+  const area = $<HTMLTextAreaElement>('advanced-text');
+  if (document.activeElement !== area) area.value = componentsOf(t);
+  $('advanced-reset').hidden = t.advanced === null;
+}
+
+function onOptionsChanged() {
+  const t = target();
+  t.advanced = null; // the controls win again once they're used
+  t.options = {
+    enchanted: ($('opt-enchanted') as HTMLInputElement).checked,
+    dye: ($('opt-dye-on') as HTMLInputElement).checked ? ($('opt-dye') as HTMLInputElement).value : null,
+    trimMaterial: ($('opt-trim-material') as HTMLSelectElement).value,
+    trimPattern: ($('opt-trim-pattern') as HTMLSelectElement).value,
+    damage: Number(($('opt-damage') as HTMLInputElement).value) / 100,
+  };
+  ($('opt-dye') as HTMLInputElement).disabled = t.options.dye === null;
+  renderDamageLabel();
+  renderAdvanced();
+  update();
+}
+for (const id of ['opt-enchanted', 'opt-dye-on', 'opt-dye', 'opt-trim-material', 'opt-trim-pattern', 'opt-damage']) {
+  $(id).addEventListener('input', onOptionsChanged);
+}
+$('advanced-text').addEventListener('input', () => {
+  target().advanced = $<HTMLTextAreaElement>('advanced-text').value;
+  $('advanced-reset').hidden = false;
+  update();
+});
+$('advanced-reset').addEventListener('click', () => {
+  target().advanced = null;
+  renderTarget();
+  update();
+});
+$('display').addEventListener('input', () => {
+  state.display = $<HTMLSelectElement>('display').value;
+  update();
+});
+$('clear-slot').addEventListener('click', () => {
+  state.slots[activeSlot] = { item: '', options: { ...DEFAULT_OPTIONS }, advanced: null };
+  renderTarget();
+  renderSlotTabs();
+  renderGrid();
+  update();
+});
+
+const fillSelect = (id: string, values: string[]) =>
+  $(id).append(...values.map((v) => new Option(v.replace(/_/g, ' '), v)));
+fillSelect('opt-trim-material', TRIM_MATERIALS);
+fillSelect('opt-trim-pattern', TRIM_PATTERNS);
+
+// ---------- view: item / player ----------
+document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((b) =>
+  b.addEventListener('click', () => {
+    state.view = b.dataset.view as 'item' | 'player';
+    document.querySelectorAll('[data-view]').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
+    $('player-group').hidden = state.view !== 'player';
+    gridLimit = 240;
+    renderSlotTabs();
+    renderTarget();
+    renderGrid();
+    update();
   }),
 );
 
-function addLog(direction: '→' | '←', data: unknown): void {
-  const li = document.createElement('li');
-  li.className = direction === '←' ? 'in' : 'out';
-  const text = JSON.stringify(data, (k, v) => (k === 'dataUrl' && typeof v === 'string' ? `${v.slice(0, 40)}…` : v));
-  li.textContent = `${new Date().toLocaleTimeString([], { hour12: false })} ${direction} ${text}`;
-  log.prepend(li);
+function renderSlotTabs() {
+  $('slot-tabs').replaceChildren(
+    ...SLOTS.map((slot) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', String(slot === activeSlot));
+      const cell = document.createElement('span');
+      cell.className = 'mc-slot';
+      const item = state.slots[slot].item;
+      if (item) {
+        const img = document.createElement('img');
+        img.alt = '';
+        img.src = iconUrl(item);
+        cell.append(img);
+      }
+      b.append(cell, SLOT_LABELS[slot]);
+      b.title = item ? `${SLOT_LABELS[slot]}: ${item}` : `${SLOT_LABELS[slot]}: empty`;
+      b.addEventListener('click', () => {
+        activeSlot = slot;
+        gridLimit = 240;
+        renderSlotTabs();
+        renderTarget();
+        renderGrid();
+      });
+      return b;
+    }),
+  );
 }
-
-window.addEventListener('message', (event) => {
-  if (event.source !== frame.contentWindow || typeof event.data?.type !== 'string') return;
-  addLog('←', event.data);
-  if (event.data.type === 'mcr:screenshot') {
-    shot.src = event.data.dataUrl;
-    shot.hidden = false;
-  }
+$('skin').addEventListener('input', () => {
+  state.skin = $<HTMLInputElement>('skin').value;
+  update();
 });
-
-/** Loads the pack's item list into the autocomplete; when switching packs, picks an item that exists there. */
-async function loadItems(pack: string, pickItem: boolean): Promise<void> {
-  try {
-    const body = (await (await fetch(`/api/items?pack=${encodeURIComponent(pack)}`)).json()) as { items: string[] };
-    if (packSelect.value !== pack) return; // the user switched packs again meanwhile
-    items.replaceChildren(...itemOptions(body.items).map((id) => new Option(id)));
-    if (pickItem) itemInput.value = pickItemForPack(itemInput.value.trim(), body.items);
-  } catch {
-    // autocomplete is a convenience; the playground still works without it
-  }
-}
-
-packSelect.addEventListener('change', async () => {
-  await loadItems(packSelect.value, true);
-  clearTimeout(timer);
+$('model').addEventListener('input', () => {
+  state.model = $<HTMLSelectElement>('model').value as typeof state.model;
   update();
 });
 
-async function init(): Promise<void> {
-  syncViewFields();
+// ---------- pack source ----------
+document.querySelectorAll<HTMLButtonElement>('[data-pack-mode]').forEach((b) =>
+  b.addEventListener('click', () => {
+    const mode = b.dataset.packMode as 'registered' | 'url';
+    document.querySelectorAll('[data-pack-mode]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    $('pack-registered').hidden = mode !== 'registered';
+    $('pack-url').hidden = mode !== 'url';
+    if (mode === 'registered') {
+      state.pack = { mode, id: $<HTMLSelectElement>('pack-select').value };
+      void loadItems(true);
+    } else {
+      $<HTMLInputElement>('pack-url-input').focus();
+      setStatus('', 'Paste the URL your players download the pack from, then load it.');
+    }
+  }),
+);
+$('pack-select').addEventListener('input', () => {
+  state.pack = { mode: 'registered', id: $<HTMLSelectElement>('pack-select').value };
+  void loadItems(true);
+});
+$('pack-url').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const url = $<HTMLInputElement>('pack-url-input').value.trim();
+  if (!url) {
+    setStatus('error', 'Enter the pack URL first.');
+    return;
+  }
+  state.pack = { mode: 'url', url, sha1: $<HTMLInputElement>('pack-sha1').value };
+  void loadItems(true);
+});
+
+// ---------- preview + toolbar ----------
+const frame = $<HTMLIFrameElement>('frame');
+let updateTimer: number | undefined;
+function update() {
+  clearTimeout(updateTimer);
+  updateTimer = window.setTimeout(() => {
+    const url = embedUrl(origin, state);
+    if (frame.src !== url) frame.src = url;
+    $('snippet').textContent = `<iframe src="${url}" width="400" height="400" style="border:0" loading="lazy"></iframe>`;
+  }, 150);
+}
+
+document.querySelectorAll<HTMLButtonElement>('.swatches [data-bg]').forEach((b) =>
+  b.addEventListener('click', () => {
+    state.bg = b.dataset.bg as Backdrop;
+    document.querySelectorAll('.swatches [data-bg]').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+    $('stage-frame').dataset.bg = state.bg;
+    update();
+  }),
+);
+$('rotate').addEventListener('click', () => {
+  state.rotate = !state.rotate;
+  $('rotate').setAttribute('aria-pressed', String(state.rotate));
+  $('rotate').textContent = state.rotate ? 'Rotating' : 'Rotate';
+  update();
+});
+const send = (msg: object) => frame.contentWindow?.postMessage(msg, origin);
+$('reset').addEventListener('click', () => send({ type: 'mcr:resetView' }));
+$('download').addEventListener('click', () => send({ type: 'mcr:screenshot', id: `save-${Date.now()}`, size: 1024 }));
+
+$('copy').addEventListener('click', async () => {
+  const text = $('snippet').textContent ?? '';
+  const button = $('copy');
+  try {
+    await navigator.clipboard.writeText(text);
+    button.textContent = 'Copied';
+  } catch {
+    getSelection()?.selectAllChildren($('snippet'));
+    button.textContent = 'Press Ctrl+C';
+  }
+  setTimeout(() => (button.textContent = 'Copy'), 1600);
+});
+
+// ---------- events from the embed ----------
+let eventCount = 0;
+window.addEventListener('message', (event) => {
+  if (event.source !== frame.contentWindow || typeof event.data?.type !== 'string') return;
+  const data = event.data as { type: string; id?: string; dataUrl?: string; message?: string; warnings?: unknown[] };
+  if (data.type === 'mcr:screenshot' && data.dataUrl && data.id?.startsWith('save-')) {
+    const a = document.createElement('a');
+    a.href = data.dataUrl;
+    a.download = `${(target().item || 'player').replace(/[^a-z0-9_-]+/gi, '_')}.png`;
+    a.click();
+  }
+  if (data.type === 'mcr:error' && data.message) setStatus('error', data.message);
+  const li = document.createElement('li');
+  li.className = data.type === 'mcr:error' ? 'error' : 'in';
+  const text = JSON.stringify(data, (k, v) => (k === 'dataUrl' && typeof v === 'string' ? `${v.slice(0, 32)}…` : v));
+  li.textContent = `${new Date().toLocaleTimeString([], { hour12: false })}  ${text}`;
+  $('log').prepend(li);
+  $('event-count').textContent = `(${++eventCount})`;
+});
+
+// ---------- start ----------
+async function init() {
+  $('quick-snippet').textContent = `<iframe src="${origin}/embed/?item=diamond_sword" width="400" height="400" style="border:0"></iframe>`;
+  renderSlotTabs();
   try {
     const { packs } = (await (await fetch('/api/packs')).json()) as { packs: string[] };
-    packSelect.replaceChildren(...packs.map((id) => new Option(id)));
+    $<HTMLSelectElement>('pack-select').replaceChildren(...packs.map((id) => new Option(id, id)));
   } catch {
     // keep the static "vanilla" option
   }
-  await loadItems(packSelect.value, false);
-  update();
+  await loadItems(false);
 }
-
 void init();

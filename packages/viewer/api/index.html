@@ -3,148 +3,248 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Item Embed API</title>
-  <meta name="description" content="Embed interactive 3D Minecraft 1.21.11 items on any website." />
+  <title>Item Embed Playground</title>
+  <meta name="description" content="Embed interactive 3D Minecraft 1.21.11 items and players on any website, from vanilla or your own resource pack." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;600&display=swap" />
   <link rel="stylesheet" href="/src/api/style.css" />
 </head>
 <body>
-  <main>
-    <header>
-      <h1>Minecraft item embed API</h1>
-      <p>Interactive 3D Minecraft 1.21.11 items for any website: one <code>&lt;iframe&gt;</code>, configured with URL parameters and driven with <code>postMessage</code>.</p>
-    </header>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <div>
+        <h1>Minecraft item embed</h1>
+        <p>3D items and players for any website, from vanilla or your own resource pack.</p>
+      </div>
+    </div>
+    <nav class="topnav" aria-label="Page">
+      <a href="#reference">Reference</a>
+      <button id="theme" class="icon-button" type="button" aria-label="Switch to dark theme" title="Switch theme">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z"/></svg>
+      </button>
+    </nav>
+  </header>
 
-    <section id="quick-start">
-      <h2>Quick start</h2>
-      <pre><code id="quick-snippet"></code></pre>
+  <main class="app">
+    <section class="controls" aria-label="Configure the embed">
+      <div class="segmented" role="tablist" aria-label="What to show">
+        <button type="button" role="tab" data-view="item" aria-selected="true">Item</button>
+        <button type="button" role="tab" data-view="player" aria-selected="false">Player</button>
+      </div>
+
+      <fieldset class="group">
+        <legend>Resource pack</legend>
+        <div class="segmented small" aria-label="Where the pack comes from">
+          <button type="button" data-pack-mode="registered" aria-pressed="true">On this server</button>
+          <button type="button" data-pack-mode="url" aria-pressed="false">From a URL</button>
+        </div>
+        <div id="pack-registered">
+          <select id="pack-select" aria-label="Pack"><option value="vanilla">vanilla</option></select>
+        </div>
+        <form id="pack-url" class="stack" hidden>
+          <div class="row">
+            <input id="pack-url-input" type="url" inputmode="url" placeholder="https://your-server.net/pack.zip" aria-label="Pack URL" spellcheck="false" />
+            <button id="pack-load" class="primary" type="submit">Load</button>
+          </div>
+          <details class="inline">
+            <summary>Pin an exact version</summary>
+            <input id="pack-sha1" placeholder="SHA-1 of the zip, from your server.properties" aria-label="Pack SHA-1" spellcheck="false" />
+          </details>
+        </form>
+        <p id="pack-status" class="status" role="status" aria-live="polite"></p>
+      </fieldset>
+
+      <fieldset class="group" id="player-group" hidden>
+        <legend>Player</legend>
+        <div class="row">
+          <input id="skin" placeholder="Username, UUID or skin URL" aria-label="Skin" spellcheck="false" />
+          <select id="model" aria-label="Arm model">
+            <option value="auto">Auto arms</option>
+            <option value="classic">Classic arms</option>
+            <option value="slim">Slim arms</option>
+          </select>
+        </div>
+        <div class="slot-tabs" id="slot-tabs" role="tablist" aria-label="Equipment slot"></div>
+      </fieldset>
+
+      <fieldset class="group">
+        <legend id="picker-title">Item</legend>
+        <div class="picked">
+          <span class="mc-slot"><img id="picked-icon" alt="" width="32" height="32" /></span>
+          <code id="picked-id"></code>
+          <button id="clear-slot" class="link" type="button" hidden>Remove</button>
+        </div>
+        <input id="search" type="search" placeholder="Search items" aria-label="Search items" spellcheck="false" />
+        <div id="ns-chips" class="chips" aria-label="Namespace"></div>
+        <div class="inventory">
+          <div id="grid" class="inventory-grid" role="listbox" aria-label="Items"></div>
+        </div>
+        <p id="grid-note" class="hint"></p>
+      </fieldset>
+
+      <fieldset class="group" id="options-group">
+        <legend>Item options</legend>
+        <label class="check"><input type="checkbox" id="opt-enchanted" /> Enchantment glint</label>
+        <div class="row">
+          <label class="check"><input type="checkbox" id="opt-dye-on" /> Dye colour</label>
+          <input type="color" id="opt-dye" value="#3a7bd5" aria-label="Dye colour" disabled />
+        </div>
+        <div class="row" id="trim-row" hidden>
+          <select id="opt-trim-material" aria-label="Trim material"><option value="">No trim</option></select>
+          <select id="opt-trim-pattern" aria-label="Trim pattern"><option value="">Pattern</option></select>
+        </div>
+        <label class="range">
+          <span>Wear</span>
+          <input type="range" id="opt-damage" min="0" max="100" value="0" />
+          <output id="opt-damage-out" for="opt-damage">New</output>
+        </label>
+        <label class="field" id="display-field">
+          <span>Shown as</span>
+          <select id="display">
+            <option value="gui">In the inventory</option>
+            <option value="ground">Dropped on the ground</option>
+            <option value="fixed">In an item frame</option>
+            <option value="head">Worn on the head</option>
+            <option value="thirdperson_righthand">Held, third person</option>
+            <option value="firstperson_righthand">Held, first person</option>
+          </select>
+        </label>
+        <details id="advanced">
+          <summary>Advanced: item components (SNBT)</summary>
+          <textarea id="advanced-text" rows="3" spellcheck="false" aria-label="Item components"></textarea>
+          <p class="hint">Typing here replaces the options above. <button id="advanced-reset" class="link" type="button">Use the options again</button></p>
+        </details>
+      </fieldset>
     </section>
 
-    <section id="playground">
-      <h2>Playground</h2>
-      <div class="playground">
-        <form id="controls">
-          <label>View <select name="view" id="view"><option value="item">Item</option><option value="player">Player</option></select></label>
-          <label>Pack <select name="pack" id="pack"><option>vanilla</option></select></label>
-          <datalist id="items"></datalist>
-          <div id="item-fields" class="fields">
-            <label>Item <input name="item" value="diamond_sword" list="items" autocomplete="off" /></label>
-            <label>Components <input name="components" placeholder="{enchantments:{sharpness:5}}" /></label>
-            <label>Display
-              <select name="display">
-                <option>gui</option><option>ground</option><option>fixed</option><option>head</option>
-                <option>thirdperson_righthand</option><option>firstperson_righthand</option><option>none</option>
-              </select>
-            </label>
-          </div>
-          <div id="player-fields" class="fields" hidden>
-            <label>Skin <input name="skin" placeholder="username, UUID or https://textures.minecraft.net/…" /></label>
-            <label>Model <select name="model"><option>auto</option><option>classic</option><option>slim</option></select></label>
-            <label>Helmet <input name="helmet" list="items" autocomplete="off" /></label>
-            <label>Chestplate / elytra <input name="chestplate" list="items" autocomplete="off" /></label>
-            <label>Leggings <input name="leggings" list="items" autocomplete="off" /></label>
-            <label>Boots <input name="boots" list="items" autocomplete="off" /></label>
-            <label>Main hand <input name="mainhand" list="items" autocomplete="off" /></label>
-            <label>Off hand <input name="offhand" list="items" autocomplete="off" /></label>
-            <details>
-              <summary>Per-slot components</summary>
-              <label>Helmet <input name="helmet_components" placeholder="{trim:{material:gold,pattern:sentry}}" /></label>
-              <label>Chestplate <input name="chestplate_components" /></label>
-              <label>Leggings <input name="leggings_components" /></label>
-              <label>Boots <input name="boots_components" placeholder="{dyed_color:16711680}" /></label>
-              <label>Main hand <input name="mainhand_components" placeholder="{enchantments:{sharpness:5}}" /></label>
-              <label>Off hand <input name="offhand_components" /></label>
-            </details>
-          </div>
-          <label>Background <input name="bg" value="transparent" /></label>
-          <label>Glint <select name="glint"><option>auto</option><option>on</option><option>off</option></select></label>
-          <label>Auto rotate <input name="auto_rotate" type="number" min="0" step="0.5" value="1" /></label>
-          <label class="check"><input name="ui" type="checkbox" /> Show UI</label>
-          <div class="buttons">
-            <button type="button" data-send="mcr:resetView">Reset view</button>
-            <button type="button" data-send="mcr:screenshot">Screenshot</button>
-          </div>
-        </form>
-        <div class="preview">
-          <iframe id="frame" title="Item preview"></iframe>
-          <img id="shot" alt="" hidden />
+    <section class="stage" aria-label="Preview">
+      <div class="stage-frame" id="stage-frame" data-bg="transparent">
+        <iframe id="frame" title="Embed preview"></iframe>
+      </div>
+      <div class="toolbar">
+        <div class="swatches" role="radiogroup" aria-label="Background">
+          <button type="button" role="radio" data-bg="transparent" aria-checked="true" title="Transparent: your page shows through"></button>
+          <button type="button" role="radio" data-bg="sky" aria-checked="false" title="Sky (preview only)"></button>
+          <button type="button" role="radio" data-bg="dark" aria-checked="false" title="Dark"></button>
+          <button type="button" role="radio" data-bg="light" aria-checked="false" title="Light"></button>
+        </div>
+        <div class="toolbar-actions">
+          <button id="rotate" type="button" aria-pressed="true">Rotating</button>
+          <button id="reset" type="button">Reset view</button>
+          <button id="download" type="button">Save PNG</button>
         </div>
       </div>
-      <pre><code id="snippet"></code></pre>
-      <h3>Message log</h3>
-      <ol id="log" class="log"></ol>
-    </section>
-
-    <section id="parameters">
-      <h2>URL parameters</h2>
-      <table>
-        <thead><tr><th>Param</th><th>Values</th><th>Default</th></tr></thead>
-        <tbody>
-          <tr><td><code>item</code></td><td>Item id, namespace optional: <code>diamond_sword</code>, <code>minecraft:bow</code></td><td>required</td></tr>
-          <tr><td><code>components</code></td><td>URL-encoded SNBT or JSON. Used: <code>dyed_color</code>, <code>custom_model_data</code>, <code>item_model</code>, <code>trim</code>, <code>damage</code>, <code>max_damage</code>, <code>potion_contents</code>, <code>charged_projectiles</code>, <code>enchantments</code>, <code>enchantment_glint_override</code>. Max 8192 characters.</td><td>none</td></tr>
-          <tr><td><code>pack</code></td><td>Registered resource pack id</td><td><code>vanilla</code></td></tr>
-          <tr><td><code>display</code></td><td><code>gui</code>, <code>ground</code>, <code>fixed</code>, <code>head</code>, <code>thirdperson_righthand</code>, <code>firstperson_righthand</code>, <code>none</code></td><td><code>gui</code></td></tr>
-          <tr><td><code>auto_rotate</code></td><td><code>0</code> off, <code>1</code> on, or a speed</td><td><code>1</code></td></tr>
-          <tr><td><code>glint</code></td><td><code>auto</code> (from enchantments / override), <code>on</code>, <code>off</code></td><td><code>auto</code></td></tr>
-          <tr><td><code>bg</code></td><td><code>transparent</code> or a hex colour (<code>202024</code>)</td><td><code>transparent</code></td></tr>
-          <tr><td><code>ui</code></td><td><code>1</code> shows a display picker and reset button</td><td><code>0</code></td></tr>
-          <tr><td><code>lighting</code></td><td><code>item</code> (in-game) or <code>studio</code></td><td><code>item</code></td></tr>
-          <tr><td><code>use</code></td><td>Bow / crossbow draw, <code>0</code>–<code>1</code></td><td><code>0</code></td></tr>
-        </tbody>
-      </table>
-    </section>
-
-    <section id="player">
-      <h2>Player view</h2>
-      <p><code>/embed/?view=player</code> shows a player wearing armour and holding items. Same messages as the item view; <code>mcr:set</code> accepts these fields too.</p>
-      <table>
-        <thead><tr><th>Param</th><th>Values</th><th>Default</th></tr></thead>
-        <tbody>
-          <tr><td><code>skin</code></td><td>Minecraft username, UUID, or a skin URL on an allowed host (<code>textures.minecraft.net</code> by default)</td><td>Steve / Alex</td></tr>
-          <tr><td><code>model</code></td><td><code>auto</code> (from the profile), <code>classic</code>, <code>slim</code></td><td><code>auto</code></td></tr>
-          <tr><td><code>helmet</code>, <code>chestplate</code>, <code>leggings</code>, <code>boots</code></td><td>Item ids; <code>elytra</code> goes in <code>chestplate</code>. Custom packs: <code>&lt;ns&gt;:&lt;name&gt;_chestplate</code> wears equipment <code>&lt;ns&gt;:&lt;name&gt;</code>; or pass <code>equippable</code> in the slot's components</td><td>none</td></tr>
-          <tr><td><code>mainhand</code>, <code>offhand</code></td><td>Item ids</td><td>none</td></tr>
-          <tr><td><code>&lt;slot&gt;_components</code></td><td>SNBT or JSON per slot: trims, <code>dyed_color</code>, <code>enchantments</code>, <code>equippable</code></td><td>none</td></tr>
-        </tbody>
-      </table>
-      <p>Raw mesh: <code>GET /api/player/mesh</code> with the same params. Warnings: <code>NOT_EQUIPPABLE</code>, <code>SKIN_FALLBACK</code>, <code>MISSING_TEXTURE</code>. Errors: <code>BAD_SKIN</code> (disallowed skin URL), <code>UNKNOWN_ITEM</code>/<code>BAD_COMPONENTS</code> (message names the slot).</p>
-    </section>
-
-    <section id="to-embed">
-      <h2>Messages to the embed</h2>
-      <table>
-        <thead><tr><th>Message</th><th>What it does</th></tr></thead>
-        <tbody>
-          <tr><td><code>{ type: 'mcr:set', item?, components?, pack?, display?, glint?, bg?, auto_rotate?, lighting?, use? }</code></td><td>Changes what is shown without reloading the iframe.</td></tr>
-          <tr><td><code>{ type: 'mcr:resetView' }</code></td><td>Puts the camera back.</td></tr>
-          <tr><td><code>{ type: 'mcr:screenshot', id?, size? }</code></td><td>Replies <code>mcr:screenshot</code> with a PNG data URL (square <code>size</code> px if given, max 2048).</td></tr>
-        </tbody>
-      </table>
-    </section>
-
-    <section id="from-embed">
-      <h2>Messages from the embed</h2>
-      <table>
-        <thead><tr><th>Message</th><th>When</th></tr></thead>
-        <tbody>
-          <tr><td><code>{ type: 'mcr:ready' }</code></td><td>The embed is listening.</td></tr>
-          <tr><td><code>{ type: 'mcr:loaded', item, resolvedModels, warnings }</code></td><td>An item finished loading.</td></tr>
-          <tr><td><code>{ type: 'mcr:error', code, message }</code></td><td><code>UNKNOWN_ITEM</code>, <code>BAD_COMPONENTS</code>, <code>PACK_NOT_FOUND</code>, <code>INTERNAL</code>.</td></tr>
-          <tr><td><code>{ type: 'mcr:screenshot', id, dataUrl }</code></td><td>Reply to <code>mcr:screenshot</code>.</td></tr>
-        </tbody>
-      </table>
-    </section>
-
-    <section id="notes">
-      <h2>Good to know</h2>
-      <ul>
-        <li>Rendering follows Minecraft 1.21.11 item definitions (<code>assets/*/items/*.json</code>), including <code>custom_model_data</code> and <code>item_model</code> from server resource packs.</li>
-        <li>Special models (player heads, banners, shields, chests, beds…) show a placeholder cube for now and report <code>UNSUPPORTED_SPECIAL</code> in <code>warnings</code>.</li>
-        <li>Animated textures show their first frame.</li>
-        <li>The raw mesh is available at <code>GET /api/item/&lt;id&gt;/mesh</code>; the item list at <code>GET /api/items?pack=…</code>; registered packs at <code>GET /api/packs</code>.</li>
-        <li>Custom resource packs (e.g. a Nexo pack) are registered by the server operator and selected with <code>pack=&lt;id&gt;</code>; their items use their own namespace, e.g. <code>pack=nexo&amp;item=nexo:sofa</code>.</li>
-      </ul>
+      <div class="code">
+        <div class="code-head">
+          <span>Embed code</span>
+          <button id="copy" class="primary small" type="button">Copy</button>
+        </div>
+        <pre><code id="snippet"></code></pre>
+      </div>
+      <details class="events">
+        <summary>Events from the embed <span id="event-count" class="count"></span></summary>
+        <ol id="log" class="log"></ol>
+      </details>
     </section>
   </main>
+
+  <div class="reference" id="reference">
+    <nav class="toc" aria-label="Reference">
+      <a href="#quick-start">Quick start</a>
+      <a href="#parameters">URL parameters</a>
+      <a href="#packs">Packs</a>
+      <a href="#player">Player view</a>
+      <a href="#to-embed">Messages to the embed</a>
+      <a href="#from-embed">Messages from the embed</a>
+      <a href="#notes">Good to know</a>
+    </nav>
+    <div class="ref-body">
+      <section id="quick-start">
+        <h2>Quick start</h2>
+        <p>Paste an iframe anywhere. Everything is configured with URL parameters; the playground above writes them for you.</p>
+        <pre><code id="quick-snippet"></code></pre>
+      </section>
+
+      <section id="parameters">
+        <h2>URL parameters</h2>
+        <table>
+          <thead><tr><th>Param</th><th>Values</th><th>Default</th></tr></thead>
+          <tbody>
+            <tr><td><code>item</code></td><td>Item id, namespace optional: <code>diamond_sword</code>, <code>nexo:sofa</code></td><td>required</td></tr>
+            <tr><td><code>components</code></td><td>URL-encoded SNBT or JSON. Used: <code>dyed_color</code>, <code>custom_model_data</code>, <code>item_model</code>, <code>trim</code>, <code>damage</code>, <code>max_damage</code>, <code>potion_contents</code>, <code>charged_projectiles</code>, <code>enchantments</code>, <code>enchantment_glint_override</code>. Max 8192 characters.</td><td>none</td></tr>
+            <tr><td><code>pack</code></td><td>A pack id registered on the server, or a pack URL (see Packs)</td><td><code>vanilla</code></td></tr>
+            <tr><td><code>display</code></td><td><code>gui</code>, <code>ground</code>, <code>fixed</code>, <code>head</code>, <code>thirdperson_righthand</code>, <code>firstperson_righthand</code>, <code>none</code></td><td><code>gui</code></td></tr>
+            <tr><td><code>auto_rotate</code></td><td><code>0</code> off, <code>1</code> on, or a speed</td><td><code>1</code></td></tr>
+            <tr><td><code>glint</code></td><td><code>auto</code> (from enchantments or the override), <code>on</code>, <code>off</code></td><td><code>auto</code></td></tr>
+            <tr><td><code>bg</code></td><td><code>transparent</code> or a hex colour (<code>1c2226</code>)</td><td><code>transparent</code></td></tr>
+            <tr><td><code>ui</code></td><td><code>1</code> shows a display picker and reset button</td><td><code>0</code></td></tr>
+            <tr><td><code>lighting</code></td><td><code>item</code> (in-game) or <code>studio</code></td><td><code>item</code></td></tr>
+            <tr><td><code>use</code></td><td>Bow or crossbow draw, <code>0</code>–<code>1</code></td><td><code>0</code></td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="packs">
+        <h2>Packs</h2>
+        <p>Use any public resource pack by its URL, no account needed: <code>pack=https://your-server.net/pack.zip</code>. It's the same URL your players download, for example Nexo's self-host. Add <code>pack_sha1</code> to pin an exact version. Packs are cached only while they're in use and checked for changes every few minutes.</p>
+        <p>Packs the operator registered on this server are selected by id, for example <code>pack=nexo</code>. The list is at <code>GET /api/packs</code>.</p>
+        <p>Errors: <code>BAD_PACK_URL</code> (the URL must be https on a public host), <code>PACK_FETCH_FAILED</code>, <code>PACK_SHA1_MISMATCH</code>, <code>RATE_LIMITED</code>.</p>
+      </section>
+
+      <section id="player">
+        <h2>Player view</h2>
+        <p><code>/embed/?view=player</code> shows a player wearing armour and holding items. It uses the same messages as the item view, and <code>mcr:set</code> accepts these fields too.</p>
+        <table>
+          <thead><tr><th>Param</th><th>Values</th><th>Default</th></tr></thead>
+          <tbody>
+            <tr><td><code>skin</code></td><td>Minecraft username, UUID, or a skin URL on an allowed host (<code>textures.minecraft.net</code> by default)</td><td>Steve or Alex</td></tr>
+            <tr><td><code>model</code></td><td><code>auto</code> (from the profile), <code>classic</code>, <code>slim</code></td><td><code>auto</code></td></tr>
+            <tr><td><code>helmet</code>, <code>chestplate</code>, <code>leggings</code>, <code>boots</code></td><td>Item ids; <code>elytra</code> goes in <code>chestplate</code>. In custom packs <code>&lt;ns&gt;:&lt;name&gt;_chestplate</code> wears equipment <code>&lt;ns&gt;:&lt;name&gt;</code>, or pass <code>equippable</code> in the slot's components.</td><td>none</td></tr>
+            <tr><td><code>mainhand</code>, <code>offhand</code></td><td>Item ids</td><td>none</td></tr>
+            <tr><td><code>&lt;slot&gt;_components</code></td><td>SNBT or JSON per slot: trims, <code>dyed_color</code>, <code>enchantments</code>, <code>equippable</code></td><td>none</td></tr>
+          </tbody>
+        </table>
+        <p>Raw mesh: <code>GET /api/player/mesh</code> with the same params. Warnings: <code>NOT_EQUIPPABLE</code>, <code>SKIN_FALLBACK</code>, <code>MISSING_TEXTURE</code>. Errors: <code>BAD_SKIN</code> (skin URL host not allowed), and <code>UNKNOWN_ITEM</code> or <code>BAD_COMPONENTS</code> naming the slot.</p>
+      </section>
+
+      <section id="to-embed">
+        <h2>Messages to the embed</h2>
+        <table>
+          <thead><tr><th>Message</th><th>What it does</th></tr></thead>
+          <tbody>
+            <tr><td><code>{ type: 'mcr:set', … }</code></td><td>Changes what is shown without reloading the iframe. Accepts any URL parameter above.</td></tr>
+            <tr><td><code>{ type: 'mcr:resetView' }</code></td><td>Puts the camera back.</td></tr>
+            <tr><td><code>{ type: 'mcr:screenshot', id?, size? }</code></td><td>Replies with <code>mcr:screenshot</code> and a PNG data URL (square <code>size</code> px if given, max 2048).</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="from-embed">
+        <h2>Messages from the embed</h2>
+        <table>
+          <thead><tr><th>Message</th><th>When</th></tr></thead>
+          <tbody>
+            <tr><td><code>{ type: 'mcr:ready' }</code></td><td>The embed is listening.</td></tr>
+            <tr><td><code>{ type: 'mcr:loaded', item, resolvedModels, warnings }</code></td><td>An item or player finished loading.</td></tr>
+            <tr><td><code>{ type: 'mcr:error', code, message }</code></td><td>Loading failed, for example <code>UNKNOWN_ITEM</code> or <code>BAD_PACK_URL</code>.</td></tr>
+            <tr><td><code>{ type: 'mcr:screenshot', id, dataUrl }</code></td><td>Reply to <code>mcr:screenshot</code>.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="notes">
+        <h2>Good to know</h2>
+        <ul>
+          <li>Rendering follows Minecraft 1.21.11 item definitions, including <code>custom_model_data</code> and <code>item_model</code> from server resource packs.</li>
+          <li>Special models (chests, banners, shields, beds) show a placeholder cube for now and report <code>UNSUPPORTED_SPECIAL</code>.</li>
+          <li>Animated textures show their first frame.</li>
+          <li>Raw data: <code>GET /api/item/&lt;id&gt;/mesh</code>, icons at <code>GET /api/item/&lt;id&gt;/icon.png</code>, item lists at <code>GET /api/items?pack=…</code>.</li>
+        </ul>
+      </section>
+    </div>
+  </div>
   <script type="module" src="/src/api/main.ts"></script>
 </body>
 </html>
