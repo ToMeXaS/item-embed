@@ -118,6 +118,8 @@ details.inline > summary { font-weight: 400; }
   display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border-radius: 0;
   background: var(--mc-slot); border: 2px solid; border-color: var(--mc-lo) var(--mc-hi) var(--mc-hi) var(--mc-lo);
 }
+/* the picked item's slot stands alone on the card: the same dark outline as the inventory panel */
+.mc-slot { flex: none; margin: 2px; box-shadow: 0 0 0 2px var(--mc-outline); }
 .mc-slot img, .inventory-grid img { width: 32px; height: 32px; image-rendering: pixelated; }
 /* Minecraft GUI panels: a dark outline around the light bevel, so the panel reads on any page colour. */
 .inventory { box-shadow: 0 0 0 2px var(--mc-outline); margin: 2px; display: grid; gap: 8px; background: var(--mc-panel); padding: 8px; border: 3px solid; border-color: var(--mc-hi) var(--mc-edge) var(--mc-edge) var(--mc-hi); border-radius: 4px; }
