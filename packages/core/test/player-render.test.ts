@@ -36,6 +36,27 @@ const FILES: Record<string, unknown> = {
 const pack = fixturePack(FILES);
 
 describe('renderPlayer', () => {
+  it('separates coplanar faces across parts in Minecraft draw order (no z-fighting between armour/skin pieces)', () => {
+    const mesh = renderPlayer(pack, { skin, slots: { chestplate: { item: 'iron_chestplate', components: {} } } });
+    const frontZ = (name: string) => {
+      const part = mesh.parts.find((p) => p.name === name)!;
+      const front = part.quads.find((q) => q.normal[2] > 0.99)!; // +Z face
+      return front.positions[2];
+    };
+    // armour body and armour arms both have their front face at z = 3 and overlap by 2 px:
+    // the arm (drawn after the body) must sit above it, like Minecraft's later-wins depth test.
+    expect(frontZ('chestplate:humanoid:0:body')).toBe(3);
+    expect(frontZ('chestplate:humanoid:0:arm_r')).toBeCloseTo(3.01, 10);
+    expect(frontZ('chestplate:humanoid:0:arm_l')).toBeCloseTo(3.01, 10);
+    // the raised arm grows as a whole box: its side faces reach the raised front face (no crack at the edge)
+    const armR = mesh.parts.find((p) => p.name === 'chestplate:humanoid:0:arm_r')!;
+    const side = armR.quads.find((q) => q.normal[0] < -0.99)!; // −X face
+    expect(Math.max(side.positions[2], side.positions[5], side.positions[8], side.positions[11])).toBeCloseTo(3.01, 10);
+    // legs overlap 0.2 px with coplanar front faces: the left leg (drawn after the right) wins
+    expect(frontZ('leg_r')).toBe(2);
+    expect(frontZ('leg_l')).toBeCloseTo(2.01, 10);
+  });
+
   it('renders 12 skin parts with absolute quads and bone pivots', () => {
     const mesh = renderPlayer(pack, { skin, slots: {} });
     expect(mesh.parts).toHaveLength(12);

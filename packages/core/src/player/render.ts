@@ -5,6 +5,7 @@ import { RenderError } from '../errors';
 import { assetPath, ITEM_ID_RE, stripNs, withNs } from '../ids';
 import { loadTexture, type RGBAImage } from '../textures';
 import { buildAtlas } from '../atlas';
+import { separateCoplanar } from '../coplanar';
 import { WHITE, type Quad } from '../geometry';
 import { renderItem, toMeshQuads, type ItemMesh } from '../render';
 import { evaluateItem } from '../evaluator';
@@ -165,10 +166,16 @@ export function renderPlayer(pack: Pack, options: PlayerOptions): PlayerMesh {
     held.push({ slot, bone: left ? 'arm_l' : 'arm_r', matrix: heldItemMatrix(left, handTransform(mesh.display, left), slim), mesh });
   }
 
+  // Parts overlap like in Minecraft (armour arms over the armour body, legs over each other, sleeves over the
+  // jacket…) with coplanar faces; resolve them across all parts in draw order so the later part wins, as it does
+  // in game, instead of z-fighting.
+  const separated = separateCoplanar(pending.map((p) => p.quads));
+  const resolved = pending.map((p, i) => ({ ...p, quads: separated[i] }));
+
   const atlas = buildAtlas(images);
   const pivots = bonePivots(slim);
   return {
-    parts: pending.map((p) => ({ name: p.name, bone: p.bone, pivot: pivots[p.bone], quads: toMeshQuads(p.quads, atlas), glint: p.glint })),
+    parts: resolved.map((p) => ({ name: p.name, bone: p.bone, pivot: pivots[p.bone], quads: toMeshQuads(p.quads, atlas), glint: p.glint })),
     held,
     atlas: { png: atlas.png, width: atlas.width, height: atlas.height },
     glintTexture: pack.read(assetPath('minecraft:misc/enchanted_glint_item', 'textures', '.png')),

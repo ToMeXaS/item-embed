@@ -4,7 +4,7 @@ import type { DisplayContext, MeshQuad, ResolvedModel, Transform, Warning } from
 import { evaluateItem, type EvalContext } from './evaluator';
 import { ModelResolver } from './resolver';
 import { resolveTint } from './tints';
-import { elementQuads, modelQuads, WHITE, type Quad } from './geometry';
+import { elementQuads, WHITE, type Quad } from './geometry';
 import { generatedQuads, type GeneratedLayer } from './generated';
 import { loadTexture, MISSING_TEXTURE, type RGBAImage } from './textures';
 import { buildAtlas, type Atlas } from './atlas';
@@ -86,7 +86,8 @@ export function renderItem(pack: Pack, itemId: string, options: RenderOptions = 
     return img;
   };
 
-  const quads: Quad[] = [];
+  /** One entry per solid (element, generated item, placeholder), in draw order. */
+  const solids: Quad[][] = [];
   const resolvedModels: string[] = [];
   let first: ResolvedModel | undefined;
 
@@ -95,7 +96,7 @@ export function renderItem(pack: Pack, itemId: string, options: RenderOptions = 
     if (part.kind === 'model' && !model) warnings.push({ code: 'MISSING_MODEL', message: `missing model ${part.model}` });
     if (!model) {
       image(MISSING_TEXTURE);
-      quads.push(...placeholderQuads());
+      solids.push(placeholderQuads());
       continue;
     }
     first ??= model;
@@ -107,16 +108,20 @@ export function renderItem(pack: Pack, itemId: string, options: RenderOptions = 
         const texture = model.textures[`layer${i}`];
         layers.push({ texture, image: image(texture), tint: tints[i] ?? WHITE });
       }
-      quads.push(...generatedQuads(layers));
+      solids.push(generatedQuads(layers));
     } else {
       let dropped = 0;
-      for (const q of modelQuads(model, tints)) {
-        if (!isFiniteQuad(q)) {
-          dropped++;
-          continue;
+      for (const element of model.elements) {
+        const solid: Quad[] = [];
+        for (const q of elementQuads(element, tints)) {
+          if (!isFiniteQuad(q)) {
+            dropped++;
+            continue;
+          }
+          image(q.texture);
+          solid.push(q);
         }
-        image(q.texture);
-        quads.push(q);
+        solids.push(solid);
       }
       if (dropped > 0) {
         warnings.push({ code: 'INVALID_GEOMETRY', message: `dropped ${dropped} face(s) with non-numeric geometry in ${model.id}` });
@@ -125,7 +130,7 @@ export function renderItem(pack: Pack, itemId: string, options: RenderOptions = 
   }
 
   const atlas = buildAtlas(images);
-  const meshQuads = toMeshQuads(separateCoplanar(quads), atlas);
+  const meshQuads = toMeshQuads(separateCoplanar(solids).flat(), atlas);
 
   const c = ctx.components;
   return {
