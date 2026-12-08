@@ -7,3 +7,4 @@ export * from './trims';
 export * from './mat4';
 export * from './held';
 export * from './render';
+export * from './armour-pieces';
