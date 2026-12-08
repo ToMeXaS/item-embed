@@ -74,7 +74,8 @@ async function main() {
   execFileSync(jdkTool('javac'), ['-d', join(work, 'classes'), join(ROOT, 'scripts', 'entity-models', 'Dump.java')], { stdio: 'inherit' });
   const sep = process.platform === 'win32' ? ';' : ':';
   const classpath = [join(work, 'classes'), jar, ...libs].join(sep);
-  const json = execFileSync(jdkTool('java'), ['-cp', classpath, 'mcrdump.Dump', join(work, 'config.txt')], { encoding: 'utf8', maxBuffer: 1 << 26, cwd: work } // Minecraft's logging writes logs/ to the cwd);
+  // run inside the cache: Minecraft's logging writes logs/ to the working directory
+  const json = execFileSync(jdkTool('java'), ['-cp', classpath, 'mcrdump.Dump', join(work, 'config.txt')], { encoding: 'utf8', maxBuffer: 1 << 26, cwd: work });
   const models = JSON.parse(json);
   writeFileSync(OUT, `${JSON.stringify({ version: VERSION, models }, null, 1)}\n`);
   console.log(`wrote ${Object.keys(models).length} models to ${OUT}`);
