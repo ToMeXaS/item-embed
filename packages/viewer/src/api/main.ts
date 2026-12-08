@@ -119,6 +119,7 @@ function renderGrid() {
       return b;
     }),
   );
+  updateGridFade();
   const note = $('grid-note');
   if (matches.length > gridLimit) {
     note.replaceChildren(`Showing ${gridLimit} of ${matches.length}. `, moreButton());
@@ -138,6 +139,14 @@ function moreButton() {
   });
   return b;
 }
+
+/** Fades the grid's bottom edge while there is more to scroll to (the scrollbar is hidden). */
+function updateGridFade() {
+  const grid = $('grid');
+  grid.classList.toggle('more-below', grid.scrollTop + grid.clientHeight < grid.scrollHeight - 2);
+}
+$('grid').addEventListener('scroll', updateGridFade, { passive: true });
+window.addEventListener('resize', updateGridFade);
 
 $('grid').addEventListener('click', (e) => {
   const button = (e.target as HTMLElement).closest('button[data-id]') as HTMLButtonElement | null;
