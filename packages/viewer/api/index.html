@@ -248,7 +248,7 @@
           <li>Rendering follows Minecraft 1.21.11 item definitions, including <code>custom_model_data</code> and <code>item_model</code> from server resource packs.</li>
           <li>Special models (chests, banners, shields, beds) show a placeholder cube for now and report <code>UNSUPPORTED_SPECIAL</code>.</li>
           <li>Animated textures show their first frame.</li>
-          <li>Raw data: <code>GET /api/item/&lt;id&gt;/mesh</code>, icons at <code>GET /api/item/&lt;id&gt;/icon.png</code> (<code>size</code> 16–256, default 64; <code>form</code>), whether an item has a 3D form at <code>GET /api/item/&lt;id&gt;/info</code>, item lists at <code>GET /api/items?pack=…</code>.</li>
+          <li>Raw data: <code>GET /api/item/&lt;id&gt;/mesh</code>, icons at <code>GET /api/item/&lt;id&gt;/icon.png</code> (<code>size</code> 16–256, default 64; <code>form</code>), whether an item has a 3D form at <code>GET /api/item/&lt;id&gt;/info</code>, item lists at <code>GET /api/items?pack=…</code> (<code>items</code>, plus <code>variants</code>: models a pack puts behind <code>custom_model_data</code>, each with the <code>components</code> that select it).</li>
         </ul>
       </section>
     </div>
