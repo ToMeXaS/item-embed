@@ -7,6 +7,7 @@ import { RemotePackSource } from './remote-pack';
 import { buildApp } from './app';
 import { SkinResolver } from './skins';
 import { rendererVersion } from './version';
+import { UrlPackCache } from './url-packs';
 import { fileURLToPath } from 'node:url';
 
 const config = loadConfig();
@@ -52,6 +53,11 @@ const version = rendererVersion(
   [fileURLToPath(new URL('../../core/src', import.meta.url)), fileURLToPath(new URL('.', import.meta.url))],
   process.env.RENDERER_VERSION,
 );
-const app = buildApp({ registry, sources, skins, rendererVersion: version, viewerDir: existsSync(config.viewerDir) ? config.viewerDir : undefined });
+// Anonymous URL-addressed packs (pack=https://…). UNSAFE_ALLOW_PRIVATE_PACK_URLS is for local development only:
+// it allows http and private addresses (e.g. a Nexo self-host on localhost) and must never be set publicly.
+const unsafeLocal = process.env.UNSAFE_ALLOW_PRIVATE_PACK_URLS === '1';
+const urlPacks = process.env.URL_PACKS === 'off' ? undefined : new UrlPackCache({ base: vanilla, allowInsecure: unsafeLocal });
+if (unsafeLocal) console.warn('UNSAFE_ALLOW_PRIVATE_PACK_URLS=1: URL packs may be fetched over http and from private addresses');
+const app = buildApp({ registry, sources, skins, urlPacks, rendererVersion: version, viewerDir: existsSync(config.viewerDir) ? config.viewerDir : undefined });
 await app.listen({ port: config.port, host: '0.0.0.0' });
 console.log(`renderer ${version}; packs: ${registry.ids().join(', ')}${sources.size ? ` (URL-backed: ${[...sources.keys()].join(', ')})` : ''}`);

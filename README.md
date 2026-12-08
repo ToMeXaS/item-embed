@@ -54,6 +54,27 @@ See `packs/README.md`. Select one in an embed with `?pack=<id>`.
 - Raw mesh: `GET /api/player/mesh` with the same params.
 - Not yet: poses, capes, animal armour (see Known limitations).
 
+## Packs by URL (no registration)
+
+Any public resource pack can be used directly — no account, nothing stored permanently on the server:
+
+```html
+<iframe src="https://YOUR-HOST/embed/?pack=https%3A%2F%2Facme.net%2Fpack.zip&item=nexo:sofa"></iframe>
+```
+
+- `pack=<https URL>` works everywhere `pack=` does (`/embed/`, `/api/item/:id/mesh`, `/api/player/mesh`, `/api/items`).
+  Use the URL your players already download (e.g. Nexo's self-host or your CDN).
+- `pack_sha1=<40 hex>` pins an exact version (like `resource-pack-sha1`); pinned meshes are cacheable for a day.
+  Unpinned packs are revalidated lazily (conditional GET) at most every 5 minutes.
+- Only render files are kept, in a size-bounded LRU cache keyed by URL; idle packs are evicted and refetched on demand.
+- Safety: https only, default port, no credentials; every DNS result (and every redirect hop) must be a public
+  address and the connection is pinned to the checked address; 250 MB download / 30 s limits plus the zip checks;
+  ≤ 4 concurrent downloads; ≤ 10 new pack downloads per client IP per minute (put the server behind a proxy with
+  correct client IPs, and a CDN for scale).
+- Errors: `BAD_PACK_URL` (400), `PACK_FETCH_FAILED` (502), `PACK_SHA1_MISMATCH` (409), `RATE_LIMITED` (429).
+- `URL_PACKS=off` disables the feature. `UNSAFE_ALLOW_PRIVATE_PACK_URLS=1` allows http and private addresses for
+  **local development only** (e.g. `pack=http://127.0.0.1:8082/`) — never set it on a public server.
+
 ## Caching
 
 Mesh responses carry an ETag that includes the renderer version (a hash of the core/server source, logged at

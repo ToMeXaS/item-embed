@@ -4,11 +4,13 @@ import { LRUCache } from 'lru-cache';
 import { createHash } from 'node:crypto';
 import {
   canonicalKey, DISPLAY_CONTEXTS, parseComponents, PLAYER_SLOTS, RenderError, renderItem, renderPlayer, withNs,
-  type DisplayContext, type ErrorCode, type PlayerSlot, type SlotItem,
+  type DisplayContext, type ErrorCode, type Pack, type PlayerSlot, type SlotItem,
 } from '@mcr/core';
 import type { PackRegistry } from './registry';
 import { BadSkinError, type SkinResolver } from './skins';
 import { toPlayerWire, toWire } from './wire';
+import { PackUrlError } from './url-guard';
+import type { UrlPackCache } from './url-packs';
 
 /** A pack that can be re-fetched on demand (see RemotePackSource). */
 export interface Refreshable { refresh(): Promise<{ changed: boolean; sha1: string }> }
@@ -26,6 +28,8 @@ export interface AppOptions {
   skins?: SkinResolver;
   /** Renderer code version (see version.ts); part of every mesh cache key and ETag. */
   rendererVersion?: string;
+  /** Enables anonymous URL-addressed packs (pack=https://…). */
+  urlPacks?: UrlPackCache;
 }
 
 const STATUS: Record<ErrorCode, number> = {
@@ -39,7 +43,7 @@ function first(v: unknown): string | undefined {
 const ITEMS_JSON = /^assets\/([^/]+)\/items\/(.+)\.json$/;
 
 export function buildApp({
-  registry, viewerDir, cacheSize = 500, sources = new Map(), refreshCooldownMs = 10_000, now = Date.now, skins, rendererVersion = '',
+  registry, viewerDir, cacheSize = 500, sources = new Map(), refreshCooldownMs = 10_000, now = Date.now, skins, rendererVersion = '', urlPacks,
 }: AppOptions): FastifyInstance {
   const lastRefresh = new Map<string, number>();
   const app = Fastify({
@@ -52,6 +56,7 @@ export function buildApp({
   const cache = new LRUCache<string, { etag: string; body: string }>({ max: cacheSize });
 
   app.setErrorHandler((err: Error, _req, reply) => {
+    if (err instanceof PackUrlError) return reply.status(err.status).send({ code: err.code, message: err.message });
     if (err instanceof BadSkinError) return reply.status(400).send({ code: 'BAD_SKIN', message: err.message });
     if (err instanceof RenderError) {
       if (err.code === 'INTERNAL') app.log.error(err);
@@ -65,6 +70,21 @@ export function buildApp({
     return reply.status(500).send({ code: 'INTERNAL', message: 'internal error' });
   });
 
+  /** pack=<registered id> or pack=https://… (anonymous, URL-addressed; optional pack_sha1 pins a version). */
+  async function resolvePack(q: Record<string, unknown>, client: string): Promise<{ pack: Pack; cacheControl?: string }> {
+    const param = first(q.pack) ?? 'vanilla';
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(param)) {
+      const pack = registry.get(param);
+      // URL-backed packs change in place under the same pack id, so clients must revalidate (cheap 304s via ETag).
+      return { pack, cacheControl: sources.has(pack.id) ? 'public, no-cache' : undefined };
+    }
+    if (!urlPacks) throw new PackUrlError('BAD_PACK_URL', 'URL packs are disabled on this server');
+    const sha1 = first(q.pack_sha1);
+    const pack = await urlPacks.get(param, { sha1, client });
+    // pinned: immutable; unpinned: may change, so a short cache matching the server's lazy revalidation
+    return { pack, cacheControl: sha1 ? 'public, max-age=86400, immutable' : 'public, max-age=300' };
+  }
+
   app.setNotFoundHandler((_req, reply) => reply.status(404).send({ code: 'NOT_FOUND', message: 'not found' }));
 
   app.addHook('onSend', async (req, reply) => {
@@ -74,7 +94,7 @@ export function buildApp({
   app.get('/api/item/:id/mesh', async (req, reply) => {
     const { id } = req.params as { id: string };
     const q = req.query as Record<string, unknown>;
-    const pack = registry.get(first(q.pack) ?? 'vanilla');
+    const { pack, cacheControl: packCacheControl } = await resolvePack(q, req.ip);
     const components = parseComponents(first(q.components));
     const displayParam = first(q.display) ?? '';
     const display: DisplayContext = (DISPLAY_CONTEXTS as readonly string[]).includes(displayParam) ? (displayParam as DisplayContext) : 'gui';
@@ -87,8 +107,7 @@ export function buildApp({
       entry = { body: JSON.stringify(toWire(mesh)), etag: `"${createHash('sha1').update(key).digest('hex').slice(0, 16)}"` };
       cache.set(key, entry);
     }
-    // URL-backed packs change in place under the same pack id, so clients must revalidate (cheap 304s via ETag).
-    const cacheControl = sources.has(pack.id) ? 'public, no-cache' : 'public, max-age=86400';
+    const cacheControl = packCacheControl ?? 'public, max-age=86400';
     reply.header('etag', entry.etag).header('cache-control', cacheControl);
     if (req.headers['if-none-match'] === entry.etag) return reply.status(304).send();
     return reply.type('application/json').send(entry.body);
@@ -97,7 +116,7 @@ export function buildApp({
   app.get('/api/player/mesh', async (req, reply) => {
     if (!skins) return reply.status(503).send({ code: 'UNAVAILABLE', message: 'player rendering is not configured' });
     const q = req.query as Record<string, unknown>;
-    const pack = registry.get(first(q.pack) ?? 'vanilla');
+    const { pack, cacheControl: packCacheControl } = await resolvePack(q, req.ip);
     const modelParam = first(q.model);
     const model = modelParam === 'classic' || modelParam === 'slim' ? modelParam : 'auto';
     const slots: Partial<Record<PlayerSlot, SlotItem>> = {};
@@ -121,7 +140,7 @@ export function buildApp({
       entry = { body: JSON.stringify(toPlayerWire(mesh, skin)), etag: `"${createHash('sha1').update(key).digest('hex').slice(0, 16)}"` };
       cache.set(key, entry);
     }
-    const cacheControl = skin.volatile ? 'public, max-age=300' : sources.has(pack.id) ? 'public, no-cache' : 'public, max-age=86400';
+    const cacheControl = skin.volatile ? 'public, max-age=300' : packCacheControl ?? 'public, max-age=86400';
     reply.header('etag', entry.etag).header('cache-control', cacheControl);
     if (req.headers['if-none-match'] === entry.etag) return reply.status(304).send();
     return reply.type('application/json').send(entry.body);
@@ -152,7 +171,7 @@ export function buildApp({
 
   app.get('/api/items', async (req) => {
     const q = req.query as Record<string, unknown>;
-    const pack = registry.get(first(q.pack) ?? 'vanilla');
+    const { pack } = await resolvePack(q, req.ip);
     const items = pack
       .list('assets/')
       .map((p) => ITEMS_JSON.exec(p))
