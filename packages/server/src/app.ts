@@ -3,7 +3,7 @@ import fastifyStatic from '@fastify/static';
 import { LRUCache } from 'lru-cache';
 import { createHash } from 'node:crypto';
 import {
-  canonicalKey, DISPLAY_CONTEXTS, encodePng, evaluateItem, itemIcon, supportsForm3d, type ItemForm, parseComponents, PLAYER_SLOTS, RenderError, renderItem, renderPlayer, withNs,
+  canonicalKey, DISPLAY_CONTEXTS, encodePng, evaluateItem, itemIcon, listItems, supportsForm3d, type ItemForm, parseComponents, PLAYER_SLOTS, RenderError, renderItem, renderPlayer, withNs,
   type DisplayContext, type ErrorCode, type Pack, type PlayerSlot, type SlotItem,
 } from '@mcr/core';
 import type { PackRegistry } from './registry';
@@ -49,7 +49,6 @@ function first(v: unknown): string | undefined {
   const x = Array.isArray(v) ? v[0] : v;
   return typeof x === 'string' ? x : undefined;
 }
-const ITEMS_JSON = /^assets\/([^/]+)\/items\/(.+)\.json$/;
 
 export function buildApp({
   registry, viewerDir, cacheSize = 500, sources = new Map(), refreshCooldownMs = 10_000, now = Date.now, skins, rendererVersion = '', urlPacks,
@@ -219,12 +218,8 @@ export function buildApp({
   app.get('/api/items', async (req) => {
     const q = req.query as Record<string, unknown>;
     const { pack } = await resolvePack(q, req.ip);
-    const items = pack
-      .list('assets/')
-      .map((p) => ITEMS_JSON.exec(p))
-      .filter((m): m is RegExpExecArray => m !== null)
-      .map((m) => `${m[1]}:${m[2]}`);
-    return { pack: pack.id, items };
+    // items: definitions (older-path duplicates hidden); variants: models only reachable via custom_model_data
+    return { pack: pack.id, ...listItems(pack) };
   });
 
   if (viewerDir) {

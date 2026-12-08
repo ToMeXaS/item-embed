@@ -63,6 +63,10 @@ describe('parseComponents', () => {
     });
   });
 
+  it('allows empty custom_model_data strings (any string is valid there)', () => {
+    expect(parseComponents('{custom_model_data:{strings:["","gem"]}}').custom_model_data?.strings).toEqual(['', 'gem']);
+  });
+
   it('parses full custom_model_data and drops unknown components', () => {
     expect(parseComponents('{custom_model_data:{floats:[1.5],flags:[1b,false],strings:["a"],colors:[16711680]},lore:["x"]}')).toEqual({
       custom_model_data: { floats: [1.5], flags: [true, false], strings: ['a'], colors: [0xff0000] },

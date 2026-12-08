@@ -1,5 +1,5 @@
 import { componentsOf, embedUrl, initialState, packQuery, SLOTS, type Backdrop, type Slot, type Target } from './embed-url';
-import { filterItems, namespaces } from './item-filter';
+import { filterItems, namespaces, variantKey, type Variant } from './item-filter';
 import { DEFAULT_OPTIONS, isArmor, TRIM_MATERIALS, TRIM_PATTERNS } from './item-options';
 import { pickItemForPack } from './pack-items';
 
@@ -7,7 +7,10 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const origin = location.origin;
 const state = initialState();
 let activeSlot: Slot = 'chestplate';
+/** Grid entries: item ids plus variant keys (see `variants`). */
 let items: string[] = [];
+/** custom_model_data variants by grid key. */
+let variants = new Map<string, Variant>();
 let namespaceFilter = '';
 let gridLimit = 240;
 
@@ -18,10 +21,18 @@ const SLOT_LABELS: Record<Slot, string> = {
 /** The item or player slot the picker and options currently edit. */
 const target = (): Target => (state.view === 'item' ? state.item : state.slots[activeSlot]);
 
-const iconUrl = (id: string) => {
+const iconUrl = (id: string, components = '') => {
   const q = packQuery(state);
+  if (components) q.set('components', components);
   return `/api/item/${encodeURIComponent(id)}/icon.png${q.toString() ? `?${q}` : ''}`;
 };
+const withNs = (id: string) => (id.includes(':') ? id : `minecraft:${id}`);
+/** The grid entry that matches a target: its variant when its components select one, else its item. */
+function entryOf(t: Target): string {
+  const item = withNs(t.item);
+  for (const [key, v] of variants) if (v.item === item && v.components === t.advanced) return key;
+  return item;
+}
 
 // ---------- theme ----------
 function storedTheme(): string | null {
@@ -54,17 +65,21 @@ async function loadItems(pickNew: boolean): Promise<void> {
   try {
     const res = await fetch(`/api/items${q.toString() ? `?${q}` : ''}`);
     const body = await res.json();
+    variants = new Map();
     if (!res.ok) {
       items = [];
       setStatus('error', body.message ?? `The server answered ${res.status}`);
     } else {
-      items = (body.items as string[]).filter((id) => id !== 'minecraft:air'); // nothing to show or wear
-      const custom = items.filter((i) => !i.startsWith('minecraft:')).length;
+      const ids = (body.items as string[]).filter((id) => id !== 'minecraft:air'); // nothing to show or wear
+      for (const v of (body.variants ?? []) as Variant[]) variants.set(variantKey(v), v);
+      items = [...ids, ...variants.keys()];
+      const custom = ids.filter((i) => !i.startsWith('minecraft:')).length + variants.size;
       setStatus('ok', custom ? `${items.length} items, ${custom} from this pack` : `${items.length} items`);
-      if (pickNew && state.view === 'item') state.item.item = pickItemForPack(state.item.item, items);
+      if (pickNew && state.view === 'item') state.item.item = pickItemForPack(state.item.item, ids);
     }
   } catch {
     items = [];
+    variants = new Map();
     setStatus('error', "Couldn't reach the server. Check your connection and try again.");
   }
   namespaceFilter = '';
@@ -101,20 +116,21 @@ function renderGrid() {
     namespace: namespaceFilter || undefined,
     slot: state.view === 'player' ? activeSlot : undefined,
   });
-  const selected = target().item;
+  const selected = entryOf(target());
   const grid = $('grid');
   grid.replaceChildren(
     ...matches.slice(0, gridLimit).map((id) => {
+      const variant = variants.get(id);
       const b = document.createElement('button');
       b.type = 'button';
       b.setAttribute('role', 'option');
-      b.setAttribute('aria-selected', String(id === selected || id === `minecraft:${selected}`));
-      b.title = id.replace(/^minecraft:/, '');
+      b.setAttribute('aria-selected', String(id === selected));
+      b.title = variant ? `${variant.label} (custom_model_data)` : id.replace(/^minecraft:/, '');
       b.dataset.id = id;
       const img = document.createElement('img');
       img.loading = 'lazy';
       img.alt = '';
-      img.src = iconUrl(id);
+      img.src = variant ? iconUrl(variant.item, variant.components) : iconUrl(id);
       b.append(img);
       return b;
     }),
@@ -152,8 +168,18 @@ window.addEventListener('resize', updateGridFade);
 $('grid').addEventListener('click', (e) => {
   const button = (e.target as HTMLElement).closest('button[data-id]') as HTMLButtonElement | null;
   if (!button) return;
-  const id = button.dataset.id!;
-  target().item = id.startsWith('minecraft:') ? id.slice('minecraft:'.length) : id;
+  const t = target();
+  const wasVariant = variants.has(entryOf(t));
+  const variant = variants.get(button.dataset.id!);
+  const id = variant ? variant.item : button.dataset.id!;
+  t.item = id.startsWith('minecraft:') ? id.slice('minecraft:'.length) : id;
+  if (variant) {
+    // a variant is its item plus the components that select it
+    t.options = { ...DEFAULT_OPTIONS };
+    t.advanced = variant.components;
+  } else if (wasVariant) {
+    t.advanced = null; // leaving a variant: drop its custom_model_data
+  }
   renderGrid();
   renderTarget();
   renderSlotTabs();
@@ -173,9 +199,10 @@ $('search').addEventListener('input', () => {
 function renderTarget() {
   const t = target();
   $('picker-title').textContent = state.view === 'item' ? 'Item' : `${SLOT_LABELS[activeSlot]} slot`;
-  $('picked-id').textContent = t.item || 'Empty: pick an item below';
+  const variant = variants.get(entryOf(t));
+  $('picked-id').textContent = variant ? variant.label : t.item || 'Empty: pick an item below';
   const icon = $<HTMLImageElement>('picked-icon');
-  if (t.item) icon.src = iconUrl(t.item);
+  if (t.item) icon.src = iconUrl(t.item, variant?.components);
   else icon.removeAttribute('src');
   $('clear-slot').hidden = state.view === 'item' || !t.item;
   $('trim-row').hidden = !isArmor(t.item);

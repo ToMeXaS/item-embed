@@ -1,0 +1,1 @@
+{"model":{"type":"range_dispatch","property":"custom_model_data","entries":[{"threshold":3.0,"model":{"type":"model","model":"zf:packed_cube"}}],"fallback":{"type":"model","model":"item/feather"}}}

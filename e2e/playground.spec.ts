@@ -72,3 +72,17 @@ test('armour can be shown in 3D; items without a 3D form hide the toggle', async
   await expect(page.locator('#form-field')).toBeHidden();
   await expect(page.locator('#snippet')).not.toContainText('form=3d');
 });
+
+test('custom_model_data variants are listed and picking one fills in its components', async ({ page }) => {
+  await page.goto('/api');
+  await page.selectOption('#pack-select', 'fixtures');
+  await expect(page.locator('#pack-status')).toContainText('from this pack');
+  await page.locator('#grid button[data-id="minecraft:feather#3"]').click();
+  await expect(page.locator('#picked-id')).toHaveText('feather #3');
+  await expect(page.locator('#snippet')).toContainText('item=feather&components=%7Bcustom_model_data%3A%7Bfloats%3A%5B3.0f%5D%7D%7D');
+  await expect(page.locator('#log')).toContainText('"type":"mcr:loaded","item":"minecraft:feather"', { timeout: 30_000 });
+  // back to the plain item: its custom_model_data goes away
+  await page.fill('#search', 'feather');
+  await page.locator('#grid button[data-id="minecraft:feather"]').click();
+  await expect(page.locator('#snippet')).not.toContainText('custom_model_data');
+});

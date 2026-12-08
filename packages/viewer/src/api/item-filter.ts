@@ -7,10 +7,18 @@ const SLOT_MATCH: Partial<Record<Slot, RegExp>> = {
   boots: /_boots$/,
 };
 
-const ns = (id: string) => id.slice(0, id.indexOf(':'));
-const isVanilla = (id: string) => id.startsWith('minecraft:');
+/** A model a pack hides behind custom_model_data on an item (GET /api/items `variants`). */
+export interface Variant { item: string; components: string; label: string }
 
-/** Custom namespaces first (so a pack's own items lead), then minecraft; alphabetical within each. */
+/** Grid key for a variant: its item plus the label's value part, e.g. `minecraft:feather#3`. */
+export const variantKey = (v: Variant) => `${v.item}#${v.label.slice(v.label.lastIndexOf('#') + 1)}`;
+
+const ns = (id: string) => id.slice(0, id.indexOf(':'));
+const baseItem = (key: string) => key.split('#')[0];
+/** Plain vanilla items; variants come from the pack even when they live on a vanilla item. */
+const isVanilla = (id: string) => id.startsWith('minecraft:') && !id.includes('#');
+
+/** The pack's own entries first (custom namespaces and variants), then vanilla; alphabetical within each. */
 function order(ids: string[]): string[] {
   return [...ids.filter((i) => !isVanilla(i)).sort(), ...ids.filter(isVanilla).sort()];
 }
@@ -27,7 +35,7 @@ export function filterItems(ids: string[], f: { query?: string; namespace?: stri
   return order(
     ids.filter((id) => {
       if (f.namespace && ns(id) !== f.namespace) return false;
-      if (slotRe && !slotRe.test(id)) return false;
+      if (slotRe && !slotRe.test(baseItem(id))) return false;
       const hay = id.toLowerCase();
       return words.every((w) => hay.includes(w));
     }),

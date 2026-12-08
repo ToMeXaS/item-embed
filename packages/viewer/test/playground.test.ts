@@ -1,7 +1,21 @@
 import { describe, it, expect } from 'vitest';
 import { buildComponents, DEFAULT_OPTIONS, isArmor } from '../src/api/item-options';
 import { componentsOf, embedUrl, initialState, packQuery, type PlaygroundState } from '../src/api/embed-url';
-import { filterItems, namespaces } from '../src/api/item-filter';
+import { filterItems, namespaces, variantKey } from '../src/api/item-filter';
+
+describe('custom_model_data variants in the grid', () => {
+  const feather3 = { item: 'minecraft:feather', components: '{custom_model_data:{floats:[3.0f]}}', label: 'feather #3' };
+  const chain2 = { item: 'minecraft:chainmail_chestplate', components: '{custom_model_data:{floats:[2.0f]}}', label: 'chainmail_chestplate #2' };
+  it('keys a variant by item and its label suffix', () => {
+    expect(variantKey(feather3)).toBe('minecraft:feather#3');
+  });
+  it('lists variants with the pack items (before vanilla) and matches slots by the base item', () => {
+    const ids = ['minecraft:stick', 'minecraft:feather', variantKey(feather3), 'nexo:sofa', variantKey(chain2)];
+    expect(filterItems(ids, {})).toEqual(['minecraft:chainmail_chestplate#2', 'minecraft:feather#3', 'nexo:sofa', 'minecraft:feather', 'minecraft:stick']);
+    expect(filterItems(ids, { slot: 'chestplate' })).toEqual(['minecraft:chainmail_chestplate#2']);
+    expect(filterItems(ids, { query: 'feather #3' })).toEqual(['minecraft:feather#3']);
+  });
+});
 
 describe('form in the embed URL', () => {
   it('writes form=3d only when chosen, and only for the item view', () => {

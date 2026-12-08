@@ -114,7 +114,7 @@ function customModelData(v: unknown): CustomModelData {
   return {
     floats: arr(v.floats, 'custom_model_data.floats').map((n, i) => num(n, `custom_model_data.floats[${i}]`)),
     flags: arr(v.flags, 'custom_model_data.flags').map((n, i) => bool(n, `custom_model_data.flags[${i}]`)),
-    strings: arr(v.strings, 'custom_model_data.strings').map((n, i) => str(n, `custom_model_data.strings[${i}]`)),
+    strings: arr(v.strings, 'custom_model_data.strings').map((n, i) => (typeof n === 'string' ? n : bad(`custom_model_data.strings[${i}]: expected a string`))),
     colors: arr(v.colors, 'custom_model_data.colors').map((n, i) => color(n, `custom_model_data.colors[${i}]`)),
   };
 }
