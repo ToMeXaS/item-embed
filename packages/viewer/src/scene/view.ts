@@ -7,6 +7,7 @@ import { applyDisplay } from './display';
 import { addGlints } from './glint';
 import { buildItemLights } from './lights';
 import { disposeObject } from './dispose';
+import { CAMERA, RENDERER } from './render-config';
 
 export interface ViewOptions { bg: string; lighting: 'item' | 'studio'; autoRotate: number }
 export type GlintMode = 'auto' | 'on' | 'off';
@@ -24,7 +25,7 @@ async function loadTexture(base64: string): Promise<THREE.Texture> {
 export class ItemView {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(30, 1, 0.01, 100);
+  private readonly camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, CAMERA.near, CAMERA.far);
   private readonly controls: OrbitControls;
   private readonly lights = new THREE.Group();
   private readonly displayRoot = new THREE.Group();
@@ -36,11 +37,13 @@ export class ItemView {
   private readonly resizeObserver: ResizeObserver;
 
   constructor(private readonly canvas: HTMLCanvasElement, private options: ViewOptions) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
+    this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: RENDERER.antialias, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
     this.controls.enablePan = false;
+    this.controls.minDistance = CAMERA.minDistance;
+    this.controls.maxDistance = CAMERA.maxDistance;
     this.scene.add(this.lights, this.displayRoot);
     this.setOptions(options);
     this.resetView();
