@@ -114,16 +114,21 @@ export function buildApp({
     return reply.type('application/json').send(entry.body);
   });
 
-  /** Flat inventory icon (PNG) for item pickers. */
+  /** Inventory icon (PNG, size×size) for item pickers: 3D models are rasterized, flat items scaled up. */
   app.get('/api/item/:id/icon.png', async (req, reply) => {
     const { id } = req.params as { id: string };
     const q = req.query as Record<string, unknown>;
+    const sizeParam = first(q.size);
+    if (sizeParam !== undefined && !/^\d+$/.test(sizeParam)) {
+      return reply.status(400).send({ code: 'BAD_REQUEST', message: 'size must be a whole number of pixels (16–256)' });
+    }
+    const size = sizeParam === undefined ? 64 : Math.min(256, Math.max(16, Number(sizeParam)));
     const { pack, cacheControl } = await resolvePack(q, req.ip);
     const components = parseComponents(first(q.components));
-    const key = canonicalKey({ renderer: rendererVersion, kind: 'icon', pack: pack.id, hash: pack.hash, id: withNs(id), components });
+    const key = canonicalKey({ renderer: rendererVersion, kind: 'icon', pack: pack.id, hash: pack.hash, id: withNs(id), components, size });
     let entry = icons.get(key);
     if (!entry) {
-      entry = { png: Buffer.from(encodePng(itemIcon(pack, id, components))), etag: `"${createHash('sha1').update(key).digest('hex').slice(0, 16)}"` };
+      entry = { png: Buffer.from(encodePng(itemIcon(pack, id, components, { size }))), etag: `"${createHash('sha1').update(key).digest('hex').slice(0, 16)}"` };
       icons.set(key, entry);
     }
     reply.header('etag', entry.etag).header('cache-control', cacheControl ?? 'public, max-age=86400');

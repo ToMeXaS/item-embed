@@ -4,7 +4,9 @@ import type { ResolvedModel } from './types';
 import { evaluateItem, type EvalContext } from './evaluator';
 import { ModelResolver } from './resolver';
 import { resolveTint } from './tints';
-import { loadTexture, missingImage, type RGBAImage } from './textures';
+import { decodePng, loadTexture, missingImage, type RGBAImage } from './textures';
+import { renderItem } from './render';
+import { rasterize } from './raster';
 import { WHITE } from './geometry';
 import { FACE_NAMES } from './types';
 
@@ -41,17 +43,49 @@ function firstFaceTexture(model: ResolvedModel): string | undefined {
   return undefined;
 }
 
+export interface IconOptions {
+  /** Output width and height in pixels (default 64). */
+  size?: number;
+}
+
 /**
- * A flat inventory-style icon for item pickers: generated items composite their tinted layers; 3D models use
- * their particle texture (else their first face's texture); special models (chests, heads, shields…) use their
- * base model. Falls back to the missing-texture checkerboard. Throws UNKNOWN_ITEM like renderItem.
+ * An inventory-style icon for item pickers, size×size. Items whose models have geometry are rasterized in 3D
+ * with their gui display transform, like Minecraft's item slots. Generated (flat) items composite their tinted
+ * layers, scaled up nearest-neighbour; special models (chests, heads, shields) use their base model's particle
+ * texture. Falls back to the missing-texture checkerboard. Throws UNKNOWN_ITEM like renderItem.
  */
-export function itemIcon(pack: Pack, itemId: string, components: Components = {}): RGBAImage {
+export function itemIcon(pack: Pack, itemId: string, components: Components = {}, options: IconOptions = {}): RGBAImage {
+  const size = options.size ?? 64;
   const ctx: EvalContext = { components, display: 'gui', use: 0 };
   const { parts } = evaluateItem(pack, itemId, ctx);
   // Items that draw nothing (`minecraft:empty`, e.g. invisible GUI icons) get an honest empty slot.
-  if (parts.length === 0) return { width: 16, height: 16, data: new Uint8Array(16 * 16 * 4) };
+  if (parts.length === 0) return { width: size, height: size, data: new Uint8Array(size * size * 4) };
   const resolver = new ModelResolver(pack);
+
+  // 3D: every part is a plain model (special renderers have no mesh here) and at least one has elements.
+  const models = parts.map((p) => (p.kind === 'model' ? resolver.resolve(p.model) : undefined));
+  if (models.every(Boolean) && models.some((m) => !m!.generated && m!.elements.length > 0)) {
+    const mesh = renderItem(pack, itemId, { components, display: 'gui' });
+    const icon = rasterize({ quads: mesh.quads, atlas: decodePng(mesh.atlas.png), display: mesh.display.gui, guiLight: mesh.guiLight }, size);
+    if (icon.data.some((v, i) => i % 4 === 3 && v > 0)) return icon;
+  }
+  return resize(flatIcon(pack, parts, resolver, ctx), size);
+}
+
+/** Nearest-neighbour resize to size×size. */
+function resize(image: RGBAImage, size: number): RGBAImage {
+  if (image.width === size && image.height === size) return image;
+  const out = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const s = (Math.floor((y * image.height) / size) * image.width + Math.floor((x * image.width) / size)) * 4;
+      out.set(image.data.subarray(s, s + 4), (y * size + x) * 4);
+    }
+  }
+  return { width: size, height: size, data: out };
+}
+
+function flatIcon(pack: Pack, parts: ReturnType<typeof evaluateItem>['parts'], resolver: ModelResolver, ctx: EvalContext): RGBAImage {
   for (const part of parts) {
     const modelId = part.kind === 'model' ? part.model : part.base;
     const model = modelId ? resolver.resolve(modelId) : undefined;

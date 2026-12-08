@@ -6,6 +6,7 @@ import { buildApp } from '../src/app';
 import { PackRegistry } from '../src/registry';
 import type { ItemMeshJson, ApiError } from '@mcr/core/wire';
 import { fixturePack } from './fixture';
+import { decodePng } from '@mcr/core';
 
 function app() {
   const registry = new PackRegistry(fixturePack());
@@ -189,6 +190,23 @@ describe('GET /api/item/:id/icon.png', () => {
     expect(res.headers['access-control-allow-origin']).toBe('*');
     const again = await a.inject({ url: '/api/item/stick/icon.png', headers: { 'if-none-match': res.headers.etag as string } });
     expect(again.statusCode).toBe(304);
+  });
+
+  it('renders at ?size= (default 64, clamped to 16–256), each size cached separately', async () => {
+    const a = app();
+    const dims = async (url: string) => {
+      const img = decodePng(new Uint8Array((await a.inject(url)).rawPayload));
+      return [img.width, img.height];
+    };
+    expect(await dims('/api/item/stick/icon.png')).toEqual([64, 64]);
+    expect(await dims('/api/item/stick/icon.png?size=32')).toEqual([32, 32]);
+    expect(await dims('/api/item/stick/icon.png?size=4')).toEqual([16, 16]);
+    expect(await dims('/api/item/stick/icon.png?size=9999')).toEqual([256, 256]);
+    const etags = await Promise.all(['', '?size=32'].map(async (s) => (await a.inject(`/api/item/stick/icon.png${s}`)).headers.etag));
+    expect(etags[0]).not.toBe(etags[1]);
+    const bad = await a.inject('/api/item/stick/icon.png?size=big');
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json<ApiError>().code).toBe('BAD_REQUEST');
   });
 
   it('uses the requested pack and reports unknown items as JSON errors', async () => {
