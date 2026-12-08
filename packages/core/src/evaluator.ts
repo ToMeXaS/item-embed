@@ -9,7 +9,7 @@ export interface EvalContext { components: Components; display: DisplayContext; 
 export interface TintSource { type: string; [key: string]: unknown }
 export type ResolvedPart =
   | { kind: 'model'; model: string; tints: TintSource[] }
-  | { kind: 'placeholder'; reason: 'special' | 'missing' };
+  | { kind: 'placeholder'; reason: 'special' | 'missing'; /** a special model's base model (particle/icon) */ base?: string };
 
 type Node = Record<string, unknown>;
 const MAX_NESTING = 64;
@@ -73,7 +73,7 @@ function evalNode(node: unknown, ctx: EvalContext, parts: ResolvedPart[], warnin
       return;
     case 'special': {
       const special = isNode(node.model) ? String(node.model.type) : 'unknown';
-      parts.push({ kind: 'placeholder', reason: 'special' });
+      parts.push({ kind: 'placeholder', reason: 'special', ...(typeof node.base === 'string' ? { base: withNs(node.base) } : {}) });
       warnings.push({ code: 'UNSUPPORTED_SPECIAL', message: `special model "${special}" is not supported yet` });
       return;
     }

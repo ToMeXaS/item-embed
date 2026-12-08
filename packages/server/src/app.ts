@@ -3,7 +3,7 @@ import fastifyStatic from '@fastify/static';
 import { LRUCache } from 'lru-cache';
 import { createHash } from 'node:crypto';
 import {
-  canonicalKey, DISPLAY_CONTEXTS, parseComponents, PLAYER_SLOTS, RenderError, renderItem, renderPlayer, withNs,
+  canonicalKey, DISPLAY_CONTEXTS, encodePng, itemIcon, parseComponents, PLAYER_SLOTS, RenderError, renderItem, renderPlayer, withNs,
   type DisplayContext, type ErrorCode, type Pack, type PlayerSlot, type SlotItem,
 } from '@mcr/core';
 import type { PackRegistry } from './registry';
@@ -54,6 +54,7 @@ export function buildApp({
     },
   });
   const cache = new LRUCache<string, { etag: string; body: string }>({ max: cacheSize });
+  const icons = new LRUCache<string, { etag: string; png: Buffer }>({ max: cacheSize * 4 });
 
   app.setErrorHandler((err: Error, _req, reply) => {
     if (err instanceof PackUrlError) return reply.status(err.status).send({ code: err.code, message: err.message });
@@ -111,6 +112,23 @@ export function buildApp({
     reply.header('etag', entry.etag).header('cache-control', cacheControl);
     if (req.headers['if-none-match'] === entry.etag) return reply.status(304).send();
     return reply.type('application/json').send(entry.body);
+  });
+
+  /** Flat inventory icon (PNG) for item pickers. */
+  app.get('/api/item/:id/icon.png', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const q = req.query as Record<string, unknown>;
+    const { pack, cacheControl } = await resolvePack(q, req.ip);
+    const components = parseComponents(first(q.components));
+    const key = canonicalKey({ renderer: rendererVersion, kind: 'icon', pack: pack.id, hash: pack.hash, id: withNs(id), components });
+    let entry = icons.get(key);
+    if (!entry) {
+      entry = { png: Buffer.from(encodePng(itemIcon(pack, id, components))), etag: `"${createHash('sha1').update(key).digest('hex').slice(0, 16)}"` };
+      icons.set(key, entry);
+    }
+    reply.header('etag', entry.etag).header('cache-control', cacheControl ?? 'public, max-age=86400');
+    if (req.headers['if-none-match'] === entry.etag) return reply.status(304).send();
+    return reply.type('image/png').send(entry.png);
   });
 
   app.get('/api/player/mesh', async (req, reply) => {

@@ -177,3 +177,27 @@ describe('renderer version in cache validation', () => {
     expect(revalidate.statusCode).toBe(200);
   });
 });
+
+describe('GET /api/item/:id/icon.png', () => {
+  it('returns a PNG icon with cache headers and an ETag; 304 on revalidation', async () => {
+    const a = app();
+    const res = await a.inject('/api/item/stick/icon.png');
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toBe('image/png');
+    expect(res.rawPayload.subarray(1, 4).toString()).toBe('PNG');
+    expect(res.headers['cache-control']).toBe('public, max-age=86400');
+    expect(res.headers['access-control-allow-origin']).toBe('*');
+    const again = await a.inject({ url: '/api/item/stick/icon.png', headers: { 'if-none-match': res.headers.etag as string } });
+    expect(again.statusCode).toBe(304);
+  });
+
+  it('uses the requested pack and reports unknown items as JSON errors', async () => {
+    const a = app();
+    const vanilla = await a.inject('/api/item/stick/icon.png');
+    const custom = await a.inject('/api/item/stick/icon.png?pack=myserver');
+    expect(custom.headers.etag).not.toBe(vanilla.headers.etag);
+    const missing = await a.inject('/api/item/nope/icon.png');
+    expect(missing.statusCode).toBe(404);
+    expect(missing.json<ApiError>().code).toBe('UNKNOWN_ITEM');
+  });
+});
