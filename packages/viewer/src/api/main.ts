@@ -140,9 +140,10 @@ function moreButton() {
   return b;
 }
 
-/** Fades the grid's bottom edge while there is more to scroll to (the scrollbar is hidden). */
+/** Fades the grid's top/bottom edge while there is more to scroll to in that direction (the scrollbar is hidden). */
 function updateGridFade() {
   const grid = $('grid');
+  grid.classList.toggle('more-above', grid.scrollTop > 2);
   grid.classList.toggle('more-below', grid.scrollTop + grid.clientHeight < grid.scrollHeight - 2);
 }
 $('grid').addEventListener('scroll', updateGridFade, { passive: true });
