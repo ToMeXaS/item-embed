@@ -17,3 +17,5 @@ export * from './player';
 export * from './coplanar';
 export * from './icon';
 export * from './raster';
+export * from './form3d';
+export * from './mesh-quads';

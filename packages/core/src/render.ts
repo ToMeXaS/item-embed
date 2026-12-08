@@ -7,8 +7,10 @@ import { resolveTint } from './tints';
 import { elementQuads, WHITE, type Quad } from './geometry';
 import { generatedQuads, type GeneratedLayer } from './generated';
 import { loadTexture, MISSING_TEXTURE, type RGBAImage } from './textures';
-import { buildAtlas, type Atlas } from './atlas';
+import { buildAtlas } from './atlas';
 import { separateCoplanar } from './coplanar';
+import { toMeshQuads } from './mesh-quads';
+import { armourItemMesh, armourSlotOf, type ItemForm } from './form3d';
 import { assetPath, withNs } from './ids';
 
 export interface ItemMesh {
@@ -23,7 +25,13 @@ export interface ItemMesh {
   warnings: Warning[];
 }
 
-export interface RenderOptions { components?: Components; display?: DisplayContext; use?: number }
+export interface RenderOptions {
+  components?: Components;
+  display?: DisplayContext;
+  use?: number;
+  /** `3d`: items with a 3D form (armour) render as it; others render as usual with a NO_3D_FORM warning. */
+  form?: ItemForm;
+}
 
 const PLACEHOLDER_FACES = Object.fromEntries(['down', 'up', 'north', 'south', 'west', 'east'].map((f) => [f, { texture: MISSING_TEXTURE }]));
 
@@ -36,35 +44,7 @@ function isFiniteQuad(q: Quad): boolean {
   return [...q.positions.flat(), ...q.uvs.flat(), ...q.normal].every(Number.isFinite);
 }
 
-/**
- * Texels each face's UV corners are pulled toward the face's UV centre (Minecraft's "UV shrink"). Pixels whose
- * centre lies exactly on a face edge otherwise sample the texel just outside the face — with packed
- * (Blockbench) textures that is a different colour, seen as lines along edges. 1/32 texel is invisible.
- */
-export const UV_INSET_TEXELS = 1 / 32;
-
-/** Moves `value` toward `centre` by `amount`, never past it. */
-const toward = (value: number, centre: number, amount: number) =>
-  value < centre ? Math.min(value + amount, centre) : value > centre ? Math.max(value - amount, centre) : value;
-
-/** Maps quads' texture-space UVs into the atlas, inset by UV_INSET_TEXELS. */
-export function toMeshQuads(quads: Quad[], atlas: Atlas): MeshQuad[] {
-  const du = UV_INSET_TEXELS / atlas.width;
-  const dv = UV_INSET_TEXELS / atlas.height;
-  return quads.map((q) => {
-    const r = atlas.rects.get(q.texture)!;
-    const mapped = q.uvs.map(([u, v]) => [r.u0 + u * (r.u1 - r.u0), r.v0 + v * (r.v1 - r.v0)]);
-    const cu = mapped.reduce((s, [u]) => s + u, 0) / mapped.length;
-    const cv = mapped.reduce((s, [, v]) => s + v, 0) / mapped.length;
-    return {
-      positions: q.positions.flat(),
-      uvs: mapped.flatMap(([u, v]) => [toward(u, cu, du), toward(v, cv, dv)]),
-      normal: q.normal,
-      tint: q.tint,
-      shade: q.shade,
-    };
-  });
-}
+export { toMeshQuads, UV_INSET_TEXELS } from './mesh-quads';
 
 export function renderItem(pack: Pack, itemId: string, options: RenderOptions = {}): ItemMesh {
   const ctx: EvalContext = {
@@ -73,6 +53,11 @@ export function renderItem(pack: Pack, itemId: string, options: RenderOptions = 
     use: Math.min(1, Math.max(0, options.use ?? 0)),
   };
   const { parts, warnings } = evaluateItem(pack, itemId, ctx);
+  if (options.form === '3d') {
+    const worn = armourSlotOf(pack, itemId, ctx.components);
+    if (worn) return armourItemMesh(pack, itemId, ctx.components, worn);
+    warnings.push({ code: 'NO_3D_FORM', message: `${withNs(itemId)} has no 3D form; showing the item` });
+  }
   const resolver = new ModelResolver(pack);
   const images = new Map<string, RGBAImage>();
   const image = (id: string): RGBAImage => {

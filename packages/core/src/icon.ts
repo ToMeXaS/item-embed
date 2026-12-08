@@ -7,6 +7,7 @@ import { resolveTint } from './tints';
 import { decodePng, loadTexture, missingImage, type RGBAImage } from './textures';
 import { renderItem } from './render';
 import { rasterize } from './raster';
+import { supportsForm3d, type ItemForm } from './form3d';
 import { WHITE } from './geometry';
 import { FACE_NAMES } from './types';
 
@@ -46,6 +47,8 @@ function firstFaceTexture(model: ResolvedModel): string | undefined {
 export interface IconOptions {
   /** Output width and height in pixels (default 64). */
   size?: number;
+  /** `3d`: items with a 3D form (armour) are drawn as it. */
+  form?: ItemForm;
 }
 
 /**
@@ -60,6 +63,10 @@ export function itemIcon(pack: Pack, itemId: string, components: Components = {}
   const { parts } = evaluateItem(pack, itemId, ctx);
   // Items that draw nothing (`minecraft:empty`, e.g. invisible GUI icons) get an honest empty slot.
   if (parts.length === 0) return { width: size, height: size, data: new Uint8Array(size * size * 4) };
+  if (options.form === '3d' && supportsForm3d(pack, itemId, components)) {
+    const mesh = renderItem(pack, itemId, { components, display: 'gui', form: '3d' });
+    return rasterize({ quads: mesh.quads, atlas: decodePng(mesh.atlas.png), display: mesh.display.gui, guiLight: mesh.guiLight }, size);
+  }
   const resolver = new ModelResolver(pack);
 
   // 3D: every part is a plain model (special renderers have no mesh here) and at least one has elements.

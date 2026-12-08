@@ -1,7 +1,7 @@
 export type ErrorCode = 'UNKNOWN_ITEM' | 'BAD_COMPONENTS' | 'PACK_NOT_FOUND' | 'UNSUPPORTED_SPECIAL' | 'INTERNAL';
 export type WarningCode =
   | 'UNSUPPORTED_SPECIAL' | 'MISSING_MODEL' | 'MISSING_TEXTURE' | 'UNSUPPORTED_PROPERTY' | 'INVALID_GEOMETRY'
-  | 'NOT_EQUIPPABLE' | 'SKIN_FALLBACK';
+  | 'NOT_EQUIPPABLE' | 'SKIN_FALLBACK' | 'NO_3D_FORM';
 export interface Warning { code: WarningCode; message: string }
 
 export type Vec3 = [number, number, number];
