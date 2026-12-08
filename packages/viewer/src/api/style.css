@@ -18,7 +18,8 @@
   /* Minecraft inventory: raised panel, sunken slots, bevelled edges */
   --mc-panel: #c6c6c6; --mc-slot: #8b8b8b; --mc-slot-hover: #a9a9a9; --mc-hi: #ffffff; --mc-lo: #373737; --mc-edge: #555555;
   --mc-thumb-active: #d4d4d4; --mc-thumb-off: #a0a0a0; --mc-thumb-off-hi: #c6c6c6; --mc-thumb-off-lo: #6f6f6f; --mc-text: #373737;
-  --mc-search-ink: #ffffff; --mc-grip: #8b8b8b;
+  --mc-search-ink: #ffffff; --mc-grip: #8b8b8b; --mc-outline: #1d1f21;
+  --frame-edge: #a7b3b8; /* the preview window border */
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -28,7 +29,8 @@
     --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.25);
     --mc-panel: #3b3d40; --mc-slot: #24262a; --mc-slot-hover: #33363b; --mc-hi: #5d6066; --mc-lo: #0e0f11; --mc-edge: #18191c;
     --mc-thumb-active: #50545a; --mc-thumb-off: #2e3034; --mc-thumb-off-hi: #45484d; --mc-thumb-off-lo: #1a1b1e; --mc-text: #b9c0c4;
-    --mc-search-ink: #e3e8ea; --mc-grip: #24262a;
+    --mc-search-ink: #e3e8ea; --mc-grip: #24262a; --mc-outline: #050506;
+    --frame-edge: #3b464c;
     color-scheme: dark;
   }
 }
@@ -38,7 +40,8 @@
   --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.25);
   --mc-panel: #3b3d40; --mc-slot: #24262a; --mc-slot-hover: #33363b; --mc-hi: #5d6066; --mc-lo: #0e0f11; --mc-edge: #18191c;
   --mc-thumb-active: #50545a; --mc-thumb-off: #2e3034; --mc-thumb-off-hi: #45484d; --mc-thumb-off-lo: #1a1b1e; --mc-text: #b9c0c4;
-  --mc-search-ink: #e3e8ea; --mc-grip: #24262a;
+  --mc-search-ink: #e3e8ea; --mc-grip: #24262a; --mc-outline: #050506;
+  --frame-edge: #3b464c;
   color-scheme: dark;
 }
 
@@ -116,7 +119,8 @@ details.inline > summary { font-weight: 400; }
   background: var(--mc-slot); border: 2px solid; border-color: var(--mc-lo) var(--mc-hi) var(--mc-hi) var(--mc-lo);
 }
 .mc-slot img, .inventory-grid img { width: 32px; height: 32px; image-rendering: pixelated; }
-.inventory { display: grid; gap: 8px; background: var(--mc-panel); padding: 8px; border: 3px solid; border-color: var(--mc-hi) var(--mc-edge) var(--mc-edge) var(--mc-hi); border-radius: 4px; }
+/* Minecraft GUI panels: a dark outline around the light bevel, so the panel reads on any page colour. */
+.inventory { box-shadow: 0 0 0 2px var(--mc-outline); margin: 2px; display: grid; gap: 8px; background: var(--mc-panel); padding: 8px; border: 3px solid; border-color: var(--mc-hi) var(--mc-edge) var(--mc-edge) var(--mc-hi); border-radius: 4px; }
 /* Creative-inventory search: a title and a sunken field in the panel header (in our font, not Minecraft's). */
 .inventory-head { display: flex; align-items: center; gap: 12px; }
 .inventory-title { flex: none; color: var(--mc-text); font-weight: 700; font-size: 1.02rem; }
@@ -160,7 +164,7 @@ details.inline > summary { font-weight: 400; }
 .badge[hidden] { display: none; }
 #options-toggle[aria-expanded='true'] { background: var(--accent-soft); border-color: var(--accent); }
 .options-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px 24px; align-items: center; }
-.stage-frame { position: relative; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; aspect-ratio: 4 / 3; max-height: 62vh; width: 100%; box-shadow: var(--shadow); }
+.stage-frame { position: relative; border: 2px solid var(--frame-edge); border-radius: var(--radius); overflow: hidden; aspect-ratio: 4 / 3; max-height: 62vh; width: 100%; box-shadow: var(--shadow); }
 .stage-frame iframe { display: block; width: 100%; height: 100%; border: 0; }
 .stage-frame[data-bg='transparent'] { background: repeating-conic-gradient(var(--line) 0 25%, var(--panel) 0 50%) 0 0 / 22px 22px; }
 .stage-frame[data-bg='sky'] { background: linear-gradient(#7ea7ff, #c6dcff 70%, #e9f1ff); }
