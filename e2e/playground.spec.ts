@@ -127,3 +127,18 @@ test('embed code lives in a popover; a long link never makes the page taller', a
   await expect(page.locator('#embed-popover')).toBeHidden();
   await expect(page.locator('#embed-toggle')).toBeFocused();
 });
+
+test('rotate and copy are icon buttons on the preview itself', async ({ page }) => {
+  await page.goto('/api');
+  await page.locator('#grid button').first().waitFor();
+  for (const id of ['#rotate', '#copy']) {
+    await expect(page.locator(`#stage-frame ${id}`)).toBeVisible();
+    await expect(page.locator(`${id} svg`)).toHaveCount(1);
+  }
+  await expect(page.locator('#rotate')).toHaveAttribute('aria-label', 'Stop rotating');
+  await page.locator('#rotate').click();
+  await expect(page.locator('#rotate')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#rotate')).toHaveAttribute('aria-label', 'Rotate');
+  await expect(page.locator('#snippet')).toContainText('auto_rotate=0');
+  await expect(page.locator('#copy')).toHaveAttribute('aria-label', 'Copy embed code');
+});

@@ -172,6 +172,14 @@ details.inline > summary { font-weight: 400; }
 .options-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px 24px; align-items: center; }
 .stage-frame { position: relative; border: 2px solid var(--frame-edge); border-radius: var(--radius); overflow: hidden; aspect-ratio: 4 / 3; max-height: 62vh; width: 100%; box-shadow: var(--shadow); }
 .stage-frame iframe { display: block; width: 100%; height: 100%; border: 0; }
+/* Icon buttons on the preview itself (rotate, copy embed), top right. */
+.stage-actions { position: absolute; top: 10px; right: 10px; z-index: 3; display: flex; gap: 6px; }
+.stage-button { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border-radius: 10px; color: var(--ink); background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.stage-button:hover { border-color: var(--accent); }
+.stage-button[aria-pressed='true'] { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
+.stage-button .icon-check { display: none; }
+.stage-button.copied { color: var(--accent); border-color: var(--accent); }
+.stage-button.copied .icon-check { display: inline; }
 .stage-frame[data-bg='transparent'] { background: repeating-conic-gradient(var(--line) 0 25%, var(--panel) 0 50%) 0 0 / 22px 22px; }
 .stage-frame[data-bg='sky'] { background: linear-gradient(#7ea7ff, #c6dcff 70%, #e9f1ff); }
 .stage-frame[data-bg='dark'] { background: #1c2226; }

@@ -466,8 +466,10 @@ document.querySelectorAll<HTMLButtonElement>('.swatches [data-bg]').forEach((b) 
 );
 $('rotate').addEventListener('click', () => {
   state.rotate = !state.rotate;
+  const label = state.rotate ? 'Stop rotating' : 'Rotate';
   $('rotate').setAttribute('aria-pressed', String(state.rotate));
-  $('rotate').textContent = state.rotate ? 'Rotating' : 'Rotate';
+  $('rotate').setAttribute('aria-label', label);
+  $('rotate').title = label;
   update();
 });
 const send = (msg: object) => frame.contentWindow?.postMessage(msg, origin);
@@ -477,16 +479,24 @@ $('download').addEventListener('click', () => send({ type: 'mcr:screenshot', id:
 $('copy').addEventListener('click', async () => {
   const text = $('snippet').textContent ?? '';
   const button = $('copy');
+  const say = (label: string) => {
+    button.setAttribute('aria-label', label);
+    button.title = label;
+  };
   try {
     await navigator.clipboard.writeText(text);
-    button.textContent = 'Copied';
+    button.classList.add('copied'); // the icon shows a check
+    say('Copied');
   } catch {
     // no clipboard access: show the code, selected, for Ctrl+C
     setPopover('embed', true);
     getSelection()?.selectAllChildren($('snippet'));
-    button.textContent = 'Press Ctrl+C';
+    say('Press Ctrl+C to copy');
   }
-  setTimeout(() => (button.textContent = 'Copy embed'), 1600);
+  setTimeout(() => {
+    button.classList.remove('copied');
+    say('Copy embed code');
+  }, 1600);
 });
 
 // ---------- events from the embed ----------
