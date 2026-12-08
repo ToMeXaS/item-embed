@@ -40,6 +40,12 @@ function parseForm(q: Record<string, unknown>): ItemForm | undefined {
   const v = first(q.form);
   return v === undefined || v === '2d' ? '2d' : v === '3d' ? '3d' : undefined;
 }
+/**
+ * Rendered output (meshes, icons, item info) changes when the pack changes and when the renderer is updated: both
+ * are in every ETag. So caches may keep it but must revalidate before use (a 304 when unchanged), never serve a
+ * stale render. A max-age would let browsers show an old render for its whole lifetime after an update.
+ */
+const REVALIDATE = 'public, no-cache';
 const BAD_FORM = { code: 'BAD_REQUEST', message: 'form must be 2d or 3d' } as const;
 /** Only a 3D form joins cache keys, so every 2D key (and ETag) stays what it was. */
 const formKey = (form: ItemForm) => (form === '3d' ? { form } : {});
@@ -80,18 +86,14 @@ export function buildApp({
   });
 
   /** pack=<registered id> or pack=https://… (anonymous, URL-addressed; optional pack_sha1 pins a version). */
-  async function resolvePack(q: Record<string, unknown>, client: string): Promise<{ pack: Pack; cacheControl?: string }> {
+  async function resolvePack(q: Record<string, unknown>, client: string): Promise<{ pack: Pack }> {
     const param = first(q.pack) ?? 'vanilla';
     if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(param)) {
-      const pack = registry.get(param);
-      // URL-backed packs change in place under the same pack id, so clients must revalidate (cheap 304s via ETag).
-      return { pack, cacheControl: sources.has(pack.id) ? 'public, no-cache' : undefined };
+      return { pack: registry.get(param) };
     }
     if (!urlPacks) throw new PackUrlError('BAD_PACK_URL', 'URL packs are disabled on this server');
     const sha1 = first(q.pack_sha1);
-    const pack = await urlPacks.get(param, { sha1, client });
-    // pinned: immutable; unpinned: may change, so a short cache matching the server's lazy revalidation
-    return { pack, cacheControl: sha1 ? 'public, max-age=86400, immutable' : 'public, max-age=300' };
+    return { pack: await urlPacks.get(param, { sha1, client }) };
   }
 
   app.setNotFoundHandler((_req, reply) => reply.status(404).send({ code: 'NOT_FOUND', message: 'not found' }));
@@ -104,10 +106,10 @@ export function buildApp({
   app.get('/api/item/:id/info', async (req, reply) => {
     const { id } = req.params as { id: string };
     const q = req.query as Record<string, unknown>;
-    const { pack, cacheControl } = await resolvePack(q, req.ip);
+    const { pack } = await resolvePack(q, req.ip);
     const components = parseComponents(first(q.components));
     evaluateItem(pack, id, { components, display: 'gui', use: 0 }); // throws UNKNOWN_ITEM
-    reply.header('cache-control', cacheControl ?? 'public, max-age=86400');
+    reply.header('cache-control', REVALIDATE);
     return { id: withNs(id), form3d: supportsForm3d(pack, id, components) };
   });
 
@@ -116,7 +118,7 @@ export function buildApp({
     const q = req.query as Record<string, unknown>;
     const form = parseForm(q);
     if (!form) return reply.status(400).send(BAD_FORM);
-    const { pack, cacheControl: packCacheControl } = await resolvePack(q, req.ip);
+    const { pack } = await resolvePack(q, req.ip);
     const components = parseComponents(first(q.components));
     const displayParam = first(q.display) ?? '';
     const display: DisplayContext = (DISPLAY_CONTEXTS as readonly string[]).includes(displayParam) ? (displayParam as DisplayContext) : 'gui';
@@ -129,8 +131,7 @@ export function buildApp({
       entry = { body: JSON.stringify(toWire(mesh)), etag: `"${createHash('sha1').update(key).digest('hex').slice(0, 16)}"` };
       cache.set(key, entry);
     }
-    const cacheControl = packCacheControl ?? 'public, max-age=86400';
-    reply.header('etag', entry.etag).header('cache-control', cacheControl);
+    reply.header('etag', entry.etag).header('cache-control', REVALIDATE);
     if (req.headers['if-none-match'] === entry.etag) return reply.status(304).send();
     return reply.type('application/json').send(entry.body);
   });
@@ -146,7 +147,7 @@ export function buildApp({
     const size = sizeParam === undefined ? 64 : Math.min(256, Math.max(16, Number(sizeParam)));
     const form = parseForm(q);
     if (!form) return reply.status(400).send(BAD_FORM);
-    const { pack, cacheControl } = await resolvePack(q, req.ip);
+    const { pack } = await resolvePack(q, req.ip);
     const components = parseComponents(first(q.components));
     const key = canonicalKey({ renderer: rendererVersion, kind: 'icon', pack: pack.id, hash: pack.hash, id: withNs(id), components, size, ...formKey(form) });
     let entry = icons.get(key);
@@ -154,7 +155,7 @@ export function buildApp({
       entry = { png: Buffer.from(encodePng(itemIcon(pack, id, components, { size, form }))), etag: `"${createHash('sha1').update(key).digest('hex').slice(0, 16)}"` };
       icons.set(key, entry);
     }
-    reply.header('etag', entry.etag).header('cache-control', cacheControl ?? 'public, max-age=86400');
+    reply.header('etag', entry.etag).header('cache-control', REVALIDATE);
     if (req.headers['if-none-match'] === entry.etag) return reply.status(304).send();
     return reply.type('image/png').send(entry.png);
   });
@@ -162,7 +163,7 @@ export function buildApp({
   app.get('/api/player/mesh', async (req, reply) => {
     if (!skins) return reply.status(503).send({ code: 'UNAVAILABLE', message: 'player rendering is not configured' });
     const q = req.query as Record<string, unknown>;
-    const { pack, cacheControl: packCacheControl } = await resolvePack(q, req.ip);
+    const { pack } = await resolvePack(q, req.ip);
     const modelParam = first(q.model);
     const model = modelParam === 'classic' || modelParam === 'slim' ? modelParam : 'auto';
     const slots: Partial<Record<PlayerSlot, SlotItem>> = {};
@@ -186,8 +187,7 @@ export function buildApp({
       entry = { body: JSON.stringify(toPlayerWire(mesh, skin)), etag: `"${createHash('sha1').update(key).digest('hex').slice(0, 16)}"` };
       cache.set(key, entry);
     }
-    const cacheControl = skin.volatile ? 'public, max-age=300' : packCacheControl ?? 'public, max-age=86400';
-    reply.header('etag', entry.etag).header('cache-control', cacheControl);
+    reply.header('etag', entry.etag).header('cache-control', REVALIDATE);
     if (req.headers['if-none-match'] === entry.etag) return reply.status(304).send();
     return reply.type('application/json').send(entry.body);
   });

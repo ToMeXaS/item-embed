@@ -39,13 +39,13 @@ describe('URL-addressed packs (pack=https://…)', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json<ItemMeshJson>().item).toBe('nexo:sofa');
     expect(res.json<ItemMeshJson>().warnings).toEqual([]);
-    expect(res.headers['cache-control']).toBe('public, max-age=300'); // unpinned: may change, revalidated lazily
+    expect(res.headers['cache-control']).toBe('public, no-cache');
   });
 
-  it('a pinned pack_sha1 is cacheable for a day', async () => {
+  it('a pinned pack_sha1 is revalidated too (the pack is fixed, the renderer is not)', async () => {
     const res = await app().inject(`/api/item/nexo:sofa/mesh?${q(`&pack_sha1=${SHA1}`)}`);
     expect(res.statusCode).toBe(200);
-    expect(res.headers['cache-control']).toBe('public, max-age=86400, immutable');
+    expect(res.headers['cache-control']).toBe('public, no-cache');
   });
 
   it('lists the items of a URL pack', async () => {

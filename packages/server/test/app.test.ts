@@ -18,7 +18,7 @@ describe('GET /api/item/:id/mesh', () => {
   it('returns an ItemMesh with base64 atlas and cache headers', async () => {
     const res = await app().inject('/api/item/minecraft:stick/mesh');
     expect(res.statusCode).toBe(200);
-    expect(res.headers['cache-control']).toBe('public, max-age=86400');
+    expect(res.headers['cache-control']).toBe('public, no-cache'); // revalidated: a renderer update shows at once
     expect(res.headers['access-control-allow-origin']).toBe('*');
     expect(res.headers.etag).toMatch(/^"[0-9a-f]{16}"$/);
     const body = res.json<ItemMeshJson>();
@@ -103,10 +103,10 @@ describe('POST /api/packs/:id/refresh', () => {
     expect(noSource.json<ApiError>().code).toBe('BAD_REQUEST');
   });
 
-  it('URL-backed packs are served with revalidating cache headers; static packs keep max-age', async () => {
+  it('every pack is served with revalidating cache headers (ETags change with the pack and the renderer)', async () => {
     const { app } = appWithSource(async () => ({ changed: false, sha1: 'c'.repeat(40) }));
     expect((await app.inject('/api/item/stick/mesh?pack=nexo')).headers['cache-control']).toBe('public, no-cache');
-    expect((await app.inject('/api/item/stick/mesh?pack=static')).headers['cache-control']).toBe('public, max-age=86400');
+    expect((await app.inject('/api/item/stick/mesh?pack=static')).headers['cache-control']).toBe('public, no-cache');
   });
 });
 
@@ -200,7 +200,7 @@ describe('form=2d|3d', () => {
     const a = app();
     const chest = await a.inject('/api/item/iron_chestplate/info');
     expect(chest.json()).toEqual({ id: 'minecraft:iron_chestplate', form3d: true });
-    expect(chest.headers['cache-control']).toBe('public, max-age=86400');
+    expect(chest.headers['cache-control']).toBe('public, no-cache');
     expect((await a.inject('/api/item/stick/info')).json()).toEqual({ id: 'minecraft:stick', form3d: false });
     const missing = await a.inject('/api/item/nope/info');
     expect(missing.statusCode).toBe(404);
@@ -215,7 +215,7 @@ describe('GET /api/item/:id/icon.png', () => {
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toBe('image/png');
     expect(res.rawPayload.subarray(1, 4).toString()).toBe('PNG');
-    expect(res.headers['cache-control']).toBe('public, max-age=86400');
+    expect(res.headers['cache-control']).toBe('public, no-cache'); // revalidated: a renderer update shows at once
     expect(res.headers['access-control-allow-origin']).toBe('*');
     const again = await a.inject({ url: '/api/item/stick/icon.png', headers: { 'if-none-match': res.headers.etag as string } });
     expect(again.statusCode).toBe(304);

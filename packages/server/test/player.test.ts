@@ -33,7 +33,7 @@ describe('GET /api/player/mesh', () => {
   it('renders the default skin with armour and a held item', async () => {
     const res = await app().inject('/api/player/mesh?helmet=iron_helmet&mainhand=stick');
     expect(res.statusCode).toBe(200);
-    expect(res.headers['cache-control']).toBe('public, max-age=86400');
+    expect(res.headers['cache-control']).toBe('public, no-cache');
     const body = res.json<PlayerMeshJson>();
     expect(body.skin).toEqual({ source: 'default', model: 'classic' });
     expect(body.parts.some((p) => p.name.startsWith('helmet:humanoid'))).toBe(true);
@@ -42,12 +42,12 @@ describe('GET /api/player/mesh', () => {
     expect(Buffer.from(body.held[0].mesh.atlas.png, 'base64').subarray(1, 4).toString()).toBe('PNG');
   });
 
-  it('username skins are short-cached and change the ETag', async () => {
+  it('username skins are revalidated like everything else and change the ETag', async () => {
     const a = app();
     const plain = await a.inject('/api/player/mesh');
     const notch = await a.inject('/api/player/mesh?skin=Notch');
     expect(notch.statusCode).toBe(200);
-    expect(notch.headers['cache-control']).toBe('public, max-age=300');
+    expect(notch.headers['cache-control']).toBe('public, no-cache');
     expect(notch.json<PlayerMeshJson>().skin.source).toBe('mojang');
     expect(notch.headers.etag).not.toBe(plain.headers.etag);
     const again = await a.inject({ url: '/api/player/mesh?skin=Notch', headers: { 'if-none-match': notch.headers.etag as string } });
