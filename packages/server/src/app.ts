@@ -3,7 +3,7 @@ import fastifyStatic from '@fastify/static';
 import { LRUCache } from 'lru-cache';
 import { createHash } from 'node:crypto';
 import {
-  canonicalKey, DISPLAY_CONTEXTS, encodePng, itemIcon, parseComponents, PLAYER_SLOTS, RenderError, renderItem, renderPlayer, withNs,
+  canonicalKey, DISPLAY_CONTEXTS, encodePng, evaluateItem, itemIcon, supportsForm3d, type ItemForm, parseComponents, PLAYER_SLOTS, RenderError, renderItem, renderPlayer, withNs,
   type DisplayContext, type ErrorCode, type Pack, type PlayerSlot, type SlotItem,
 } from '@mcr/core';
 import type { PackRegistry } from './registry';
@@ -36,6 +36,15 @@ const STATUS: Record<ErrorCode, number> = {
   UNKNOWN_ITEM: 404, PACK_NOT_FOUND: 404, BAD_COMPONENTS: 400, UNSUPPORTED_SPECIAL: 422, INTERNAL: 500,
 };
 /** Fastify can deliver a repeated query param as an array; use the first string value. */
+/** The form query param: absent → 2d; anything but 2d/3d → undefined (a 400). */
+function parseForm(q: Record<string, unknown>): ItemForm | undefined {
+  const v = first(q.form);
+  return v === undefined || v === '2d' ? '2d' : v === '3d' ? '3d' : undefined;
+}
+const BAD_FORM = { code: 'BAD_REQUEST', message: 'form must be 2d or 3d' } as const;
+/** Only a 3D form joins cache keys, so every 2D key (and ETag) stays what it was. */
+const formKey = (form: ItemForm) => (form === '3d' ? { form } : {});
+
 function first(v: unknown): string | undefined {
   const x = Array.isArray(v) ? v[0] : v;
   return typeof x === 'string' ? x : undefined;
@@ -92,19 +101,32 @@ export function buildApp({
     if (req.url.startsWith('/api/')) reply.header('access-control-allow-origin', '*');
   });
 
+  /** What the playground needs to know about an item: whether it has a 3D form (form=3d). */
+  app.get('/api/item/:id/info', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const q = req.query as Record<string, unknown>;
+    const { pack, cacheControl } = await resolvePack(q, req.ip);
+    const components = parseComponents(first(q.components));
+    evaluateItem(pack, id, { components, display: 'gui', use: 0 }); // throws UNKNOWN_ITEM
+    reply.header('cache-control', cacheControl ?? 'public, max-age=86400');
+    return { id: withNs(id), form3d: supportsForm3d(pack, id, components) };
+  });
+
   app.get('/api/item/:id/mesh', async (req, reply) => {
     const { id } = req.params as { id: string };
     const q = req.query as Record<string, unknown>;
+    const form = parseForm(q);
+    if (!form) return reply.status(400).send(BAD_FORM);
     const { pack, cacheControl: packCacheControl } = await resolvePack(q, req.ip);
     const components = parseComponents(first(q.components));
     const displayParam = first(q.display) ?? '';
     const display: DisplayContext = (DISPLAY_CONTEXTS as readonly string[]).includes(displayParam) ? (displayParam as DisplayContext) : 'gui';
     const use = Math.min(1, Math.max(0, Number(first(q.use)) || 0));
-    const key = canonicalKey({ renderer: rendererVersion, pack: pack.id, hash: pack.hash, id: withNs(id), components, display, use });
+    const key = canonicalKey({ renderer: rendererVersion, pack: pack.id, hash: pack.hash, id: withNs(id), components, display, use, ...formKey(form) });
 
     let entry = cache.get(key);
     if (!entry) {
-      const mesh = renderItem(pack, id, { components, display, use });
+      const mesh = renderItem(pack, id, { components, display, use, form });
       entry = { body: JSON.stringify(toWire(mesh)), etag: `"${createHash('sha1').update(key).digest('hex').slice(0, 16)}"` };
       cache.set(key, entry);
     }
@@ -123,12 +145,14 @@ export function buildApp({
       return reply.status(400).send({ code: 'BAD_REQUEST', message: 'size must be a whole number of pixels (16–256)' });
     }
     const size = sizeParam === undefined ? 64 : Math.min(256, Math.max(16, Number(sizeParam)));
+    const form = parseForm(q);
+    if (!form) return reply.status(400).send(BAD_FORM);
     const { pack, cacheControl } = await resolvePack(q, req.ip);
     const components = parseComponents(first(q.components));
-    const key = canonicalKey({ renderer: rendererVersion, kind: 'icon', pack: pack.id, hash: pack.hash, id: withNs(id), components, size });
+    const key = canonicalKey({ renderer: rendererVersion, kind: 'icon', pack: pack.id, hash: pack.hash, id: withNs(id), components, size, ...formKey(form) });
     let entry = icons.get(key);
     if (!entry) {
-      entry = { png: Buffer.from(encodePng(itemIcon(pack, id, components, { size }))), etag: `"${createHash('sha1').update(key).digest('hex').slice(0, 16)}"` };
+      entry = { png: Buffer.from(encodePng(itemIcon(pack, id, components, { size, form }))), etag: `"${createHash('sha1').update(key).digest('hex').slice(0, 16)}"` };
       icons.set(key, entry);
     }
     reply.header('etag', entry.etag).header('cache-control', cacheControl ?? 'public, max-age=86400');

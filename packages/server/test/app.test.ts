@@ -122,7 +122,7 @@ describe('GET /api/packs', () => {
 describe('GET /api/items', () => {
   it('lists item ids in a pack', async () => {
     const res = await app().inject('/api/items?pack=myserver');
-    expect(res.json()).toEqual({ pack: 'myserver', items: ['minecraft:stick'] });
+    expect(res.json()).toEqual({ pack: 'myserver', items: ['minecraft:iron_chestplate', 'minecraft:stick'] });
   });
 });
 
@@ -176,6 +176,35 @@ describe('renderer version in cache validation', () => {
     // a browser revalidating its old copy gets the new mesh, not 304
     const revalidate = await appWith('bbb').inject({ url: '/api/item/stick/mesh', headers: { 'if-none-match': before.headers.etag as string } });
     expect(revalidate.statusCode).toBe(200);
+  });
+});
+
+describe('form=2d|3d', () => {
+  it('form=3d changes the mesh and its ETag; a bad form is a 400', async () => {
+    const a = app();
+    const flat = await a.inject('/api/item/iron_chestplate/mesh');
+    const solid = await a.inject('/api/item/iron_chestplate/mesh?form=3d');
+    expect(solid.statusCode).toBe(200);
+    expect(solid.headers.etag).not.toBe(flat.headers.etag);
+    expect(solid.json<ItemMeshJson>().quads.length).not.toBe(flat.json<ItemMeshJson>().quads.length);
+    const bad = await a.inject('/api/item/iron_chestplate/mesh?form=4d');
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json<ApiError>().code).toBe('BAD_REQUEST');
+    const icon = await a.inject('/api/item/iron_chestplate/icon.png?form=3d');
+    expect(icon.statusCode).toBe(200);
+    expect(icon.headers.etag).not.toBe((await a.inject('/api/item/iron_chestplate/icon.png')).headers.etag);
+    expect((await a.inject('/api/item/iron_chestplate/icon.png?form=x')).statusCode).toBe(400);
+  });
+
+  it('GET /api/item/:id/info reports whether an item has a 3D form', async () => {
+    const a = app();
+    const chest = await a.inject('/api/item/iron_chestplate/info');
+    expect(chest.json()).toEqual({ id: 'minecraft:iron_chestplate', form3d: true });
+    expect(chest.headers['cache-control']).toBe('public, max-age=86400');
+    expect((await a.inject('/api/item/stick/info')).json()).toEqual({ id: 'minecraft:stick', form3d: false });
+    const missing = await a.inject('/api/item/nope/info');
+    expect(missing.statusCode).toBe(404);
+    expect(missing.json<ApiError>().code).toBe('UNKNOWN_ITEM');
   });
 });
 

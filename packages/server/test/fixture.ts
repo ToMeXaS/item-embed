@@ -16,6 +16,10 @@ export function fixturePack(id = 'vanilla', textureName = 'stick'): MemoryPack {
     ['assets/minecraft/models/item/generated.json', enc.encode(JSON.stringify({ parent: 'builtin/generated' }))],
     ['assets/minecraft/models/item/stick.json', enc.encode(JSON.stringify({ parent: 'minecraft:item/generated', textures: { layer0: `minecraft:item/${textureName}` } }))],
     [`assets/minecraft/textures/item/${textureName}.png`, png()],
+    // armour: a generated item that is worn as iron (has a 3D form)
+    ['assets/minecraft/items/iron_chestplate.json', enc.encode(JSON.stringify({ model: { type: 'minecraft:model', model: 'minecraft:item/stick' } }))],
+    ['assets/minecraft/equipment/iron.json', enc.encode(JSON.stringify({ layers: { humanoid: [{ texture: 'minecraft:iron' }] } }))],
+    ['assets/minecraft/textures/entity/equipment/humanoid/iron.png', png()],
   ]);
   return new MemoryPack(id, files, `${id}-hash`);
 }
