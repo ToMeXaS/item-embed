@@ -201,10 +201,20 @@ details.inline > summary { font-weight: 400; }
 .code pre { margin: 0; padding: 12px 14px; overflow-x: auto; white-space: pre-wrap; word-break: break-all; }
 .events { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 10px 14px; }
 .events .count { color: var(--muted); font-weight: 400; }
-.log { list-style: none; margin: 0; padding: 0; max-height: 180px; overflow-y: auto; font-family: var(--mono); font-size: 0.8rem; display: grid; gap: 2px; }
-.log li { color: var(--muted); overflow-wrap: anywhere; }
-.log li.in { color: var(--ink); }
-.log li.error { color: var(--danger); }
+/* Events log as a console: a dark terminal in both themes, newest line at the bottom, JSON syntax-coloured. */
+.log { list-style: none; margin: 10px 0 0; padding: 10px 12px; max-height: 200px; overflow-y: auto; display: grid; gap: 3px; align-content: start;
+  font-family: var(--mono); font-size: 0.8rem; line-height: 1.45; color: #c9d1d9; background: #0d1117; border: 1px solid #30363d; border-radius: 8px; }
+.log:empty::before { content: 'Waiting for events from the embed…'; color: #6e7681; }
+.log li { overflow-wrap: anywhere; padding: 1px 0; }
+.log li + li { border-top: 1px solid #161b22; }
+.log .log-time { color: #6e7681; }
+.log .log-prompt { color: #3fb950; }
+.log .log-key { color: #79c0ff; }
+.log .log-string { color: #a5d6ff; }
+.log .log-number { color: #ffa657; }
+.log .log-literal { color: #d2a8ff; }
+.log li.error { color: #ff7b72; background: rgb(248 81 73 / 0.1); }
+.log li.error .log-prompt, .log li.error .log-string { color: #ff7b72; }
 
 /* Reference docs */
 .reference { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 32px; max-width: 1360px; margin: 0 auto; padding: 32px 24px 80px; border-top: 1px solid var(--line); }

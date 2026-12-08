@@ -3,6 +3,7 @@ import { filterItems, namespaces, variantKey, type Variant } from './item-filter
 import { activeOptionCount, DEFAULT_OPTIONS, isArmor, TRIM_MATERIALS, TRIM_PATTERNS } from './item-options';
 import { pickItemForPack } from './pack-items';
 import { attachScrollbar } from './mc-scrollbar';
+import { consoleLine } from './console-log';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const origin = location.origin;
@@ -511,11 +512,11 @@ window.addEventListener('message', (event) => {
     a.click();
   }
   if (data.type === 'mcr:error' && data.message) setStatus('error', data.message);
-  const li = document.createElement('li');
-  li.className = data.type === 'mcr:error' ? 'error' : 'in';
   const text = JSON.stringify(data, (k, v) => (k === 'dataUrl' && typeof v === 'string' ? `${v.slice(0, 32)}…` : v));
-  li.textContent = `${new Date().toLocaleTimeString([], { hour12: false })}  ${text}`;
-  $('log').prepend(li);
+  // console-style: newest at the bottom, kept in view
+  const log = $('log');
+  log.append(consoleLine(new Date().toLocaleTimeString([], { hour12: false }), text, data.type === 'mcr:error'));
+  log.scrollTop = log.scrollHeight;
   $('event-count').textContent = `(${++eventCount})`;
 });
 
