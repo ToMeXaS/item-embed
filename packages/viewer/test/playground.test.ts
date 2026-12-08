@@ -10,8 +10,9 @@ describe('custom_model_data variants in the grid', () => {
     expect(variantKey(feather3)).toBe('minecraft:feather#3');
   });
   it('lists variants with the pack items (before vanilla) and matches slots by the base item', () => {
-    const ids = ['minecraft:stick', 'minecraft:feather', variantKey(feather3), 'nexo:sofa', variantKey(chain2)];
-    expect(filterItems(ids, {})).toEqual(['minecraft:chainmail_chestplate#2', 'minecraft:feather#3', 'nexo:sofa', 'minecraft:feather', 'minecraft:stick']);
+    // as the playground builds it: the server's items (Minecraft order), then the variants
+    const ids = ['minecraft:stick', 'minecraft:feather', 'nexo:sofa', variantKey(feather3), variantKey(chain2)];
+    expect(filterItems(ids, {})).toEqual(['nexo:sofa', 'minecraft:feather#3', 'minecraft:chainmail_chestplate#2', 'minecraft:stick', 'minecraft:feather']);
     expect(filterItems(ids, { slot: 'chestplate' })).toEqual(['minecraft:chainmail_chestplate#2']);
     expect(filterItems(ids, { query: 'feather #3' })).toEqual(['minecraft:feather#3']);
   });
@@ -110,8 +111,12 @@ describe('filterItems / namespaces', () => {
     expect(filterItems(ids, { namespace: 'nexo' })).toEqual(['nexo:forest_helmet', 'nexo:sofa']);
   });
 
+  it("keeps the server's order (Minecraft's creative order) instead of sorting by name", () => {
+    expect(filterItems(ids, {})).toEqual(['nexo:forest_helmet', 'nexo:sofa', 'minecraft:diamond_sword', 'minecraft:diamond_helmet', 'minecraft:carved_pumpkin', 'minecraft:elytra']);
+  });
+
   it('filters by player slot', () => {
-    expect(filterItems(ids, { slot: 'helmet' })).toEqual(['nexo:forest_helmet', 'minecraft:carved_pumpkin', 'minecraft:diamond_helmet']);
+    expect(filterItems(ids, { slot: 'helmet' })).toEqual(['nexo:forest_helmet', 'minecraft:diamond_helmet', 'minecraft:carved_pumpkin']);
     expect(filterItems(ids, { slot: 'chestplate' })).toEqual(['minecraft:elytra']);
     expect(filterItems(ids, { slot: 'mainhand' })).toHaveLength(ids.length);
   });

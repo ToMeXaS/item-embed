@@ -3,6 +3,8 @@ import { listItems } from '../src/listing';
 import { parseComponents } from '../src/components';
 import { renderItem } from '../src/render';
 import { fixturePack, makePng } from './helpers';
+import { hasVanilla, vanillaPack } from './vanilla';
+import { CREATIVE_ORDER } from '../src/creative-order';
 
 const A = 'assets/';
 const model = (m: string, tints: unknown[] = []) => ({ type: 'minecraft:model', model: m, tints });
@@ -31,6 +33,8 @@ const pack = fixturePack({
     },
   },
   [`${A}minecraft/items/stick.json`]: { model: model('item/feather') },
+  // not in the creative inventory: after the creative items
+  [`${A}minecraft/items/knowledge_book.json`]: { model: model('item/feather') },
   // Nexo writes some items twice: the current id and an older folder path, same model (no tints on the old one)
   [`${A}nexo/items/forest_axe.json`]: { model: model('nexo:axe', [{ type: 'dye', default: -1 }]) },
   [`${A}nexo/items/nexo_tools/forest_axe.json`]: { model: model('nexo:axe') },
@@ -41,7 +45,12 @@ const pack = fixturePack({
 
 describe('listItems', () => {
   it('lists item definitions, hiding older-path duplicates with the same model', () => {
-    expect(listItems(pack).items).toEqual(['minecraft:feather', 'minecraft:paper', 'minecraft:stick', 'nexo:ceremonial_sword', 'nexo:forest_axe', 'nexo:forest_sword']);
+    expect(new Set(listItems(pack).items)).toEqual(new Set(['minecraft:feather', 'minecraft:knowledge_book', 'minecraft:paper', 'minecraft:stick', 'nexo:ceremonial_sword', 'nexo:forest_axe', 'nexo:forest_sword']));
+  });
+
+  it("orders vanilla items like Minecraft's creative inventory, then the rest, then other namespaces", () => {
+    // creative order: stick, feather (ingredients) … paper; knowledge_book is not in the creative inventory
+    expect(listItems(pack).items).toEqual(['minecraft:stick', 'minecraft:feather', 'minecraft:paper', 'minecraft:knowledge_book', 'nexo:ceremonial_sword', 'nexo:forest_axe', 'nexo:forest_sword']);
   });
 
   it('lists custom_model_data variants with the components that select them', () => {
@@ -56,5 +65,16 @@ describe('listItems', () => {
     for (const v of listItems(pack).variants) {
       expect(renderItem(pack, v.item, { components: parseComponents(v.components) }).resolvedModels).toEqual([v.model]);
     }
+  });
+});
+
+describe.skipIf(!hasVanilla)('listItems (vanilla)', () => {
+  it("follows the creative inventory, whose ids all exist in this version", () => {
+    const v = vanillaPack();
+    const ids = new Set(v.list('assets/minecraft/items/').map((p) => `minecraft:${p.slice('assets/minecraft/items/'.length, -'.json'.length)}`));
+    expect(CREATIVE_ORDER.filter((id) => !ids.has(`minecraft:${id}`))).toEqual([]);
+    const { items } = listItems(v);
+    expect(items.slice(0, 3)).toEqual(['minecraft:oak_log', 'minecraft:oak_wood', 'minecraft:stripped_oak_log']);
+    expect(items.slice(CREATIVE_ORDER.length)).toEqual(expect.arrayContaining(['minecraft:air', 'minecraft:knowledge_book', 'minecraft:written_book']));
   });
 });

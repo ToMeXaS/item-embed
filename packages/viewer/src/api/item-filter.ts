@@ -18,9 +18,12 @@ const baseItem = (key: string) => key.split('#')[0];
 /** Plain vanilla items; variants come from the pack even when they live on a vanilla item. */
 const isVanilla = (id: string) => id.startsWith('minecraft:') && !id.includes('#');
 
-/** The pack's own entries first (custom namespaces and variants), then vanilla; alphabetical within each. */
+/**
+ * The pack's own entries first (custom namespaces and variants), then vanilla. Each keeps the order it came in:
+ * the server lists items in Minecraft's creative-inventory order.
+ */
 function order(ids: string[]): string[] {
-  return [...ids.filter((i) => !isVanilla(i)).sort(), ...ids.filter(isVanilla).sort()];
+  return [...ids.filter((i) => !isVanilla(i)), ...ids.filter(isVanilla)];
 }
 
 export function namespaces(ids: string[]): string[] {

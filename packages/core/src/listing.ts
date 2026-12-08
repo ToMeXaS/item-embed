@@ -1,5 +1,6 @@
 import { readJson, type Pack } from './pack';
 import { stripNs, withNs } from './ids';
+import { CREATIVE_ORDER } from './creative-order';
 
 /** A model reachable only through custom_model_data (how Nexo and similar plugins add items to vanilla ones). */
 export interface ItemVariant {
@@ -106,6 +107,20 @@ function walk(n: Node, cmd: Cmd, out: { cmd: Cmd; model: string }[]): void {
   }
 }
 
+const CREATIVE_INDEX = new Map(CREATIVE_ORDER.map((id, i) => [`minecraft:${id}`, i]));
+
+/**
+ * Minecraft's own order: vanilla items as in the creative inventory, then vanilla items it leaves out (air,
+ * written books…), then other namespaces; alphabetical where Minecraft has no order.
+ */
+export function minecraftOrder(a: string, b: string): number {
+  const rank = (id: string) => (CREATIVE_INDEX.has(id) ? 0 : id.startsWith('minecraft:') ? 1 : 2);
+  const ra = rank(a), rb = rank(b);
+  if (ra !== rb) return ra - rb;
+  if (ra === 0) return CREATIVE_INDEX.get(a)! - CREATIVE_INDEX.get(b)!;
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 /** A definition's identity for duplicate detection: its JSON without tints (Nexo's older copies drop them). */
 function shape(def: unknown): string {
   return JSON.stringify(def, (k, v) => (k === 'tints' ? undefined : v));
@@ -131,7 +146,7 @@ export function listItems(pack: Pack): ItemListing {
     const plain = `${id.slice(0, id.indexOf(':') + 1)}${id.slice(slash + 1)}`;
     return shapes.has(plain) && shapes.get(plain) === shapes.get(id);
   };
-  const items = defs.map((d) => d.id).filter((id) => !isOlderCopy(id)).sort();
+  const items = defs.map((d) => d.id).filter((id) => !isOlderCopy(id)).sort(minecraftOrder);
 
   const variants: ItemVariant[] = [];
   for (const id of items) {
