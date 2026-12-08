@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync } from 'node:fs';
 import { renderPlayer } from '../src/player/render';
+import { UV_INSET_TEXELS } from '../src/render';
 import { decodePng } from '../src/textures';
 import { RenderError } from '../src/errors';
 import { fixturePack, makePng } from './helpers';
@@ -167,8 +168,10 @@ describe('renderPlayer armour textures', () => {
     const hd = renderPlayer(hdPack, { skin, slots: ironChest });
     const a = bounds(partUvs(sd, 'chestplate:humanoid:0:'));
     const b = bounds(partUvs(hd, 'chestplate:humanoid:0:'));
-    expect(b.u1 - b.u0).toBeCloseTo(2 * (a.u1 - a.u0), 6);
-    expect(b.v1 - b.v0).toBeCloseTo(2 * (a.v1 - a.v0), 6);
+    // spans are measured after the UV inset (UV_INSET_TEXELS on each side); compare the un-inset spans
+    const full = (span: number) => span + 2 * UV_INSET_TEXELS;
+    expect(full(b.u1 - b.u0)).toBeCloseTo(2 * full(a.u1 - a.u0), 6);
+    expect(full(b.v1 - b.v0)).toBeCloseTo(2 * full(a.v1 - a.v0), 6);
     expectInside(a, colorRect(sd, [220, 220, 220]));
     expectInside(b, colorRect(hd, [221, 221, 221]));
   });

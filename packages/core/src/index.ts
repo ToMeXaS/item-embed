@@ -14,3 +14,4 @@ export * from './evaluator';
 export * from './tints';
 export * from './render';
 export * from './player';
+export * from './coplanar';

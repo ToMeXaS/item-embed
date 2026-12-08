@@ -12,6 +12,8 @@ const pack = fixturePack({
   [`${A}items/head.json`]: { model: { type: 'minecraft:special', base: 'item/x', model: { type: 'minecraft:head' } } },
   [`${A}items/broken_geo.json`]: { model: { type: 'minecraft:model', model: 'block/broken_geo' } },
   [`${A}models/block/broken_geo.json`]: { textures: { all: 'block/box' }, elements: [{ from: [0, 'x', 0], to: [16, 16, 16], faces: { north: { texture: '#all' } } }, { from: [0, 0, 0], to: [16, 16, 16], faces: { south: { texture: '#all' } } }] },
+  [`${A}items/plate.json`]: { model: { type: 'minecraft:model', model: 'block/plate' } },
+  [`${A}models/block/plate.json`]: { textures: { t: 'block/box' }, elements: [{ from: [0, 0, 7], to: [16, 16, 9], faces: { south: { texture: '#t' } } }, { from: [3, 3, 7], to: [13, 13, 9], faces: { south: { texture: '#t' } } }] },
   [`${A}items/ghost.json`]: { model: { type: 'minecraft:model', model: 'item/ghost' } },
   [`${A}models/item/generated.json`]: { parent: 'builtin/generated', gui_light: 'front' },
   [`${A}models/item/stick.json`]: { parent: 'item/generated', textures: { layer0: 'item/stick' }, display: { gui: { scale: [2, 2, 2] } } },
@@ -21,6 +23,12 @@ const pack = fixturePack({
 });
 
 describe('renderItem', () => {
+  it('resolves coplanar overlapping faces the Minecraft way (later face raised, no z-fighting)', () => {
+    const [first, later] = renderItem(pack, 'plate').quads;
+    expect(first.positions[2]).toBe(9);
+    expect(later.positions[2]).toBeCloseTo(9.01, 10);
+  });
+
   it('renders a generated item into atlas-space quads', () => {
     const mesh = renderItem(pack, 'stick');
     expect(mesh.item).toBe('minecraft:stick');
