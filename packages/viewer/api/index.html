@@ -76,11 +76,16 @@
           <code id="picked-id"></code>
           <button id="clear-slot" class="link" type="button" hidden>Remove</button>
         </div>
-        <input id="search" type="search" placeholder="Search items" aria-label="Search items" spellcheck="false" />
         <div id="ns-chips" class="chips" aria-label="Namespace"></div>
         <div class="inventory">
-          <div id="grid" class="inventory-grid" role="listbox" aria-label="Items"></div>
-          <div id="grid-track" class="mc-scroll" aria-hidden="true"><div id="grid-thumb" class="mc-scroll-thumb"></div></div>
+          <div class="inventory-head">
+            <label class="inventory-title" for="search">Search items</label>
+            <input id="search" class="mc-search" type="search" spellcheck="false" autocomplete="off" />
+          </div>
+          <div class="inventory-body">
+            <div id="grid" class="inventory-grid" role="listbox" aria-label="Items"></div>
+            <div id="grid-track" class="mc-scroll" aria-hidden="true"><div id="grid-thumb" class="mc-scroll-thumb"></div></div>
+          </div>
         </div>
         <p id="grid-note" class="hint"></p>
       </fieldset>

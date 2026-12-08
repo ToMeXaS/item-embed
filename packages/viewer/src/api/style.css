@@ -18,6 +18,7 @@
   /* Minecraft inventory: raised panel, sunken slots, bevelled edges */
   --mc-panel: #c6c6c6; --mc-slot: #8b8b8b; --mc-slot-hover: #a9a9a9; --mc-hi: #ffffff; --mc-lo: #373737; --mc-edge: #555555;
   --mc-thumb-active: #d4d4d4; --mc-thumb-off: #a0a0a0; --mc-thumb-off-hi: #c6c6c6; --mc-thumb-off-lo: #6f6f6f; --mc-text: #373737;
+  --mc-search-ink: #ffffff; --mc-grip: #8b8b8b;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -27,6 +28,7 @@
     --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.25);
     --mc-panel: #3b3d40; --mc-slot: #24262a; --mc-slot-hover: #33363b; --mc-hi: #5d6066; --mc-lo: #0e0f11; --mc-edge: #18191c;
     --mc-thumb-active: #50545a; --mc-thumb-off: #2e3034; --mc-thumb-off-hi: #45484d; --mc-thumb-off-lo: #1a1b1e; --mc-text: #b9c0c4;
+    --mc-search-ink: #e3e8ea; --mc-grip: #24262a;
     color-scheme: dark;
   }
 }
@@ -36,6 +38,7 @@
   --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.25);
   --mc-panel: #3b3d40; --mc-slot: #24262a; --mc-slot-hover: #33363b; --mc-hi: #5d6066; --mc-lo: #0e0f11; --mc-edge: #18191c;
   --mc-thumb-active: #50545a; --mc-thumb-off: #2e3034; --mc-thumb-off-hi: #45484d; --mc-thumb-off-lo: #1a1b1e; --mc-text: #b9c0c4;
+  --mc-search-ink: #e3e8ea; --mc-grip: #24262a;
   color-scheme: dark;
 }
 
@@ -113,12 +116,22 @@ details.inline > summary { font-weight: 400; }
   background: var(--mc-slot); border: 2px solid; border-color: var(--mc-lo) var(--mc-hi) var(--mc-hi) var(--mc-lo);
 }
 .mc-slot img, .inventory-grid img { width: 32px; height: 32px; image-rendering: pixelated; }
-.inventory { display: flex; gap: 6px; align-items: stretch; background: var(--mc-panel); padding: 8px; border: 3px solid; border-color: var(--mc-hi) var(--mc-edge) var(--mc-edge) var(--mc-hi); border-radius: 4px; }
+.inventory { display: grid; gap: 8px; background: var(--mc-panel); padding: 8px; border: 3px solid; border-color: var(--mc-hi) var(--mc-edge) var(--mc-edge) var(--mc-hi); border-radius: 4px; }
+/* Creative-inventory search: a title and a sunken field in the panel header (in our font, not Minecraft's). */
+.inventory-head { display: flex; align-items: center; gap: 12px; }
+.inventory-title { flex: none; color: var(--mc-text); font-weight: 700; font-size: 1.02rem; }
+#search.mc-search { flex: 1; min-width: 0; padding: 5px 8px; font: inherit; color: var(--mc-search-ink); background: var(--mc-slot); border: 2px solid; border-color: var(--mc-lo) var(--mc-hi) var(--mc-hi) var(--mc-lo); border-radius: 0; outline: none; }
+#search.mc-search:focus { border-color: var(--mc-lo) var(--mc-hi) var(--mc-hi) var(--mc-lo); box-shadow: inset 0 0 0 2px var(--accent); }
+#search.mc-search::placeholder { color: var(--mc-search-ink); opacity: 0.6; }
+#search.mc-search::-webkit-search-cancel-button { filter: grayscale(1); }
+.inventory-body { display: flex; gap: 6px; align-items: stretch; }
 .inventory-grid { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, 40px); grid-auto-rows: 40px; gap: 0; justify-content: center; height: 240px; overflow-y: auto; scrollbar-width: none; }
 .inventory-grid::-webkit-scrollbar { display: none; }
 /* Creative-inventory scrollbar: a recessed track and a raised stone handle (greyed out when nothing scrolls). */
 .mc-scroll { position: relative; flex: none; width: 28px; background: var(--mc-slot); border: 2px solid; border-color: var(--mc-lo) var(--mc-hi) var(--mc-hi) var(--mc-lo); touch-action: none; cursor: pointer; }
 .mc-scroll-thumb { position: absolute; top: 0; left: 0; width: 24px; height: 30px; background: var(--mc-panel); border: 2px solid; border-color: var(--mc-hi) var(--mc-edge) var(--mc-edge) var(--mc-hi); box-sizing: border-box; }
+.mc-scroll-thumb::after { content: ""; position: absolute; left: 4px; right: 4px; top: 7px; bottom: 7px; background: repeating-linear-gradient(to bottom, var(--mc-grip) 0 2px, transparent 2px 4px); }
+.mc-scroll.disabled .mc-scroll-thumb::after { opacity: 0.45; }
 .mc-scroll.dragging .mc-scroll-thumb { background: var(--mc-thumb-active); }
 .mc-scroll.disabled { cursor: default; }
 .mc-scroll.disabled .mc-scroll-thumb { background: var(--mc-thumb-off); border-color: var(--mc-thumb-off-hi) var(--mc-thumb-off-lo) var(--mc-thumb-off-lo) var(--mc-thumb-off-hi); }
