@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildComponents, DEFAULT_OPTIONS, isArmor } from '../src/api/item-options';
+import { activeOptionCount, buildComponents, DEFAULT_OPTIONS, isArmor } from '../src/api/item-options';
 import { componentsOf, embedUrl, initialState, packQuery, type PlaygroundState } from '../src/api/embed-url';
 import { filterItems, namespaces, variantKey } from '../src/api/item-filter';
 
@@ -28,6 +28,21 @@ describe('form in the embed URL', () => {
     expect(embedUrl('http://x', s)).toContain('form=3d');
     s.view = 'player';
     expect(embedUrl('http://x', s)).not.toContain('form=');
+  });
+});
+
+describe('activeOptionCount (the options button badge)', () => {
+  it('counts each option that differs from the default', () => {
+    expect(activeOptionCount(DEFAULT_OPTIONS, { advanced: null, form: '2d', display: 'gui' })).toBe(0);
+    const o = { ...DEFAULT_OPTIONS, enchanted: true, dye: '#ff0000', trimMaterial: 'gold', trimPattern: 'coast', damage: 0.5 };
+    expect(activeOptionCount(o, { advanced: null, form: '3d', display: 'ground' })).toBe(6);
+    // a half-set trim does nothing, so it isn't counted
+    expect(activeOptionCount({ ...DEFAULT_OPTIONS, trimMaterial: 'gold' }, { advanced: null, form: '2d', display: 'gui' })).toBe(0);
+  });
+  it('hand-written SNBT replaces the controls: it counts as one', () => {
+    const o = { ...DEFAULT_OPTIONS, enchanted: true };
+    expect(activeOptionCount(o, { advanced: '{damage:3}', form: '2d', display: 'gui' })).toBe(1);
+    expect(activeOptionCount(o, { advanced: '', form: '2d', display: 'gui' })).toBe(0);
   });
 });
 

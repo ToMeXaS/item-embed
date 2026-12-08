@@ -30,3 +30,13 @@ export function buildComponents(o: ItemOptions): string {
   if (damage > 0) parts.push(`damage:${damage},max_damage:100`);
   return parts.length ? `{${parts.join(',')}}` : '';
 }
+
+/**
+ * How many settings differ from the defaults, for the badge on the item-options button. Hand-written SNBT
+ * replaces the controls, so it counts as one (none when empty).
+ */
+export function activeOptionCount(o: ItemOptions, extra: { advanced: string | null; form: '2d' | '3d'; display: string }): number {
+  const view = (extra.form === '3d' ? 1 : 0) + (extra.display !== 'gui' ? 1 : 0);
+  if (extra.advanced !== null) return (extra.advanced.trim() ? 1 : 0) + view;
+  return [o.enchanted, o.dye !== null, Boolean(o.trimMaterial && o.trimPattern), o.damage > 0].filter(Boolean).length + view;
+}

@@ -1,6 +1,6 @@
 import { componentsOf, embedUrl, initialState, packQuery, SLOTS, type Backdrop, type Slot, type Target } from './embed-url';
 import { filterItems, namespaces, variantKey, type Variant } from './item-filter';
-import { DEFAULT_OPTIONS, isArmor, TRIM_MATERIALS, TRIM_PATTERNS } from './item-options';
+import { activeOptionCount, DEFAULT_OPTIONS, isArmor, TRIM_MATERIALS, TRIM_PATTERNS } from './item-options';
 import { pickItemForPack } from './pack-items';
 import { attachScrollbar } from './mc-scrollbar';
 
@@ -202,7 +202,8 @@ function renderTarget() {
   $('clear-slot').hidden = state.view === 'item' || !t.item;
   $('trim-row').hidden = !isArmor(t.item);
   $('display-field').hidden = state.view === 'player';
-  $('options-group').hidden = !t.item;
+  $('options-toggle').hidden = !t.item;
+  if (!t.item) setOptionsOpen(false);
   const o = t.options;
   ($('opt-enchanted') as HTMLInputElement).checked = o.enchanted;
   ($('opt-dye-on') as HTMLInputElement).checked = o.dye !== null;
@@ -395,10 +396,38 @@ $('pack-url').addEventListener('submit', (e) => {
   void loadItems(true);
 });
 
+// ---------- item options popover ----------
+function setOptionsOpen(open: boolean, returnFocus = false) {
+  $('options-group').hidden = !open;
+  $('options-toggle').setAttribute('aria-expanded', String(open));
+  if (open) $<HTMLInputElement>('opt-enchanted').focus();
+  else if (returnFocus) $('options-toggle').focus();
+}
+/** The toolbar button's badge: how many options are set, so they show even with the popover closed. */
+function renderOptionsBadge() {
+  const t = target();
+  const n = t.item ? activeOptionCount(t.options, { advanced: t.advanced, form: state.view === 'item' ? state.form : '2d', display: state.view === 'item' ? state.display : 'gui' }) : 0;
+  const badge = $('options-count');
+  badge.hidden = n === 0;
+  badge.textContent = String(n);
+  $('options-toggle').setAttribute('aria-label', n ? `Item options, ${n} set` : 'Item options');
+}
+$('options-toggle').addEventListener('click', () => setOptionsOpen($('options-group').hidden));
+$('options-close').addEventListener('click', () => setOptionsOpen(false, true));
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('options-group').hidden) setOptionsOpen(false, true);
+});
+// a press outside the popover (and its button) closes it
+document.addEventListener('pointerdown', (e) => {
+  const el = e.target as Node;
+  if (!$('options-group').hidden && !$('options-group').contains(el) && !$('options-toggle').contains(el)) setOptionsOpen(false);
+});
+
 // ---------- preview + toolbar ----------
 const frame = $<HTMLIFrameElement>('frame');
 let updateTimer: number | undefined;
 function update() {
+  renderOptionsBadge();
   clearTimeout(updateTimer);
   updateTimer = window.setTimeout(() => {
     const url = embedUrl(origin, state);

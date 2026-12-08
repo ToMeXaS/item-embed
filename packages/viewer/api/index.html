@@ -89,6 +89,49 @@
     <section class="stage" aria-label="Preview">
       <div class="stage-frame" id="stage-frame" data-bg="transparent">
         <iframe id="frame" title="Embed preview"></iframe>
+        <fieldset class="group options-popover" id="options-group" hidden>
+          <legend>Item options</legend>
+          <button type="button" class="popover-close" id="options-close" aria-label="Close item options">✕</button>
+          <div class="options-grid">
+            <label class="check"><input type="checkbox" id="opt-enchanted" /> Enchantment glint</label>
+            <div class="row">
+              <label class="check"><input type="checkbox" id="opt-dye-on" /> Dye colour</label>
+              <input type="color" id="opt-dye" value="#3a7bd5" aria-label="Dye colour" disabled />
+            </div>
+            <div class="row" id="trim-row" hidden>
+              <select id="opt-trim-material" aria-label="Trim material"><option value="">No trim</option></select>
+              <select id="opt-trim-pattern" aria-label="Trim pattern"><option value="">Pattern</option></select>
+            </div>
+            <label class="range">
+              <span>Wear</span>
+              <input type="range" id="opt-damage" min="0" max="100" value="0" />
+              <output id="opt-damage-out" for="opt-damage">New</output>
+            </label>
+            <div class="field" id="form-field" hidden>
+              <span>Look</span>
+              <div class="segmented small" aria-label="Item look">
+                <button type="button" data-form="2d" aria-pressed="true">2D item</button>
+                <button type="button" data-form="3d" aria-pressed="false">3D worn</button>
+              </div>
+            </div>
+            <label class="field" id="display-field">
+              <span>Shown as</span>
+              <select id="display">
+                <option value="gui">In the inventory</option>
+                <option value="ground">Dropped on the ground</option>
+                <option value="fixed">In an item frame</option>
+                <option value="head">Worn on the head</option>
+                <option value="thirdperson_righthand">Held, third person</option>
+                <option value="firstperson_righthand">Held, first person</option>
+              </select>
+            </label>
+          </div>
+          <details id="advanced">
+            <summary>Advanced: item components (SNBT)</summary>
+            <textarea id="advanced-text" rows="3" spellcheck="false" aria-label="Item components"></textarea>
+            <p class="hint">Typing here replaces the options above. <button id="advanced-reset" class="link" type="button">Use the options again</button></p>
+          </details>
+        </fieldset>
       </div>
       <div class="toolbar">
         <div class="swatches" role="radiogroup" aria-label="Background">
@@ -98,53 +141,12 @@
           <button type="button" role="radio" data-bg="light" aria-checked="false" title="Light"></button>
         </div>
         <div class="toolbar-actions">
+          <button id="options-toggle" type="button" aria-expanded="false" aria-controls="options-group">Item options <span class="badge" id="options-count" hidden></span></button>
           <button id="rotate" type="button" aria-pressed="true">Rotating</button>
           <button id="reset" type="button">Reset view</button>
           <button id="download" type="button">Save PNG</button>
         </div>
       </div>
-      <fieldset class="group" id="options-group">
-        <legend>Item options</legend>
-        <div class="options-grid">
-          <label class="check"><input type="checkbox" id="opt-enchanted" /> Enchantment glint</label>
-          <div class="row">
-            <label class="check"><input type="checkbox" id="opt-dye-on" /> Dye colour</label>
-            <input type="color" id="opt-dye" value="#3a7bd5" aria-label="Dye colour" disabled />
-          </div>
-          <div class="row" id="trim-row" hidden>
-            <select id="opt-trim-material" aria-label="Trim material"><option value="">No trim</option></select>
-            <select id="opt-trim-pattern" aria-label="Trim pattern"><option value="">Pattern</option></select>
-          </div>
-          <label class="range">
-            <span>Wear</span>
-            <input type="range" id="opt-damage" min="0" max="100" value="0" />
-            <output id="opt-damage-out" for="opt-damage">New</output>
-          </label>
-          <div class="field" id="form-field" hidden>
-            <span>Look</span>
-            <div class="segmented small" aria-label="Item look">
-              <button type="button" data-form="2d" aria-pressed="true">2D item</button>
-              <button type="button" data-form="3d" aria-pressed="false">3D worn</button>
-            </div>
-          </div>
-          <label class="field" id="display-field">
-            <span>Shown as</span>
-            <select id="display">
-              <option value="gui">In the inventory</option>
-              <option value="ground">Dropped on the ground</option>
-              <option value="fixed">In an item frame</option>
-              <option value="head">Worn on the head</option>
-              <option value="thirdperson_righthand">Held, third person</option>
-              <option value="firstperson_righthand">Held, first person</option>
-            </select>
-          </label>
-        </div>
-        <details id="advanced">
-          <summary>Advanced: item components (SNBT)</summary>
-          <textarea id="advanced-text" rows="3" spellcheck="false" aria-label="Item components"></textarea>
-          <p class="hint">Typing here replaces the options above. <button id="advanced-reset" class="link" type="button">Use the options again</button></p>
-        </details>
-      </fieldset>
       <div class="code">
         <div class="code-head">
           <span>Embed code</span>

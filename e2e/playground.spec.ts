@@ -17,6 +17,7 @@ test('picking an item from the inventory grid updates the preview and the embed 
 test('item options are written as components', async ({ page }) => {
   await page.goto('/api');
   await page.locator('#grid button').first().waitFor();
+  await page.locator('#options-toggle').click();
   await page.locator('#opt-enchanted').check();
   await expect(page.locator('#snippet')).toContainText('components=%7Benchantment_glint_override%3Atrue%7D');
   await expect(page.locator('#advanced-text')).toHaveValue('{enchantment_glint_override:true}');
@@ -62,6 +63,7 @@ test('armour can be shown in 3D; items without a 3D form hide the toggle', async
   await page.locator('#grid button').first().waitFor();
   await page.fill('#search', 'diamond_chestplate');
   await page.locator('#grid button[data-id="minecraft:diamond_chestplate"]').click();
+  await page.locator('#options-toggle').click();
   await expect(page.locator('#form-field')).toBeVisible();
   await page.locator('[data-form="3d"]').click();
   await expect(page.locator('#snippet')).toContainText('form=3d');
@@ -85,4 +87,20 @@ test('custom_model_data variants are listed and picking one fills in its compone
   await page.fill('#search', 'feather');
   await page.locator('#grid button[data-id="minecraft:feather"]').click();
   await expect(page.locator('#snippet')).not.toContainText('custom_model_data');
+});
+
+test('item options live in a popover: hidden until opened, closed by Esc, the badge counts what is set', async ({ page }) => {
+  await page.goto('/api');
+  await page.locator('#grid button').first().waitFor();
+  await expect(page.locator('#options-group')).toBeHidden();
+  await expect(page.locator('#options-count')).toBeHidden();
+  await page.locator('#options-toggle').click();
+  await expect(page.locator('#options-group')).toBeVisible();
+  await expect(page.locator('#options-toggle')).toHaveAttribute('aria-expanded', 'true');
+  await page.locator('#opt-enchanted').check();
+  await expect(page.locator('#options-count')).toHaveText('1');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#options-group')).toBeHidden();
+  await expect(page.locator('#options-toggle')).toBeFocused();
+  await expect(page.locator('#snippet')).toContainText('enchantment_glint_override'); // closing keeps the options
 });
