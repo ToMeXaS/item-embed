@@ -80,7 +80,7 @@ export function renderItem(pack: Pack, itemId: string, options: RenderOptions = 
   for (const part of parts) {
     if (part.kind === 'placeholder' && part.reason === 'special') {
       // Special models: the game's entity model; display transforms come from the base model, as in Minecraft
-      const drawn = part.special ? specialSolids(part.special) : undefined;
+      const drawn = part.special ? specialSolids(part.special, ctx.components) : undefined;
       if (!drawn) {
         warnings.push({ code: 'UNSUPPORTED_SPECIAL', message: `special model "${String(part.special?.type ?? 'unknown')}" is not supported yet` });
         image(MISSING_TEXTURE);
@@ -89,6 +89,7 @@ export function renderItem(pack: Pack, itemId: string, options: RenderOptions = 
       }
       for (const solid of drawn.solids) for (const q of solid) image(q.texture);
       solids.push(...drawn.solids);
+      warnings.push(...drawn.warnings);
       const base = part.base ? resolver.resolve(part.base) : undefined;
       if (base) {
         first ??= base;

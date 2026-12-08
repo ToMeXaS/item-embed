@@ -1,6 +1,6 @@
 import { RenderError } from './errors';
 import { stripNs, withNs } from './ids';
-import { parseColor } from './colors';
+import { DYE_COLORS, parseColor } from './colors';
 import { parseSnbt } from './snbt';
 
 export const MAX_COMPONENTS_LENGTH = 8192;
@@ -20,6 +20,14 @@ export interface Components {
   enchantment_glint_override?: boolean;
   /** Where the item is worn and which equipment asset it shows (1.21.4+ `equippable`). */
   equippable?: { slot: string; asset_id?: string };
+  /** Banner/shield pattern layers, bottom to top: pattern (asset) id and dye name. */
+  banner_patterns?: { pattern: string; color: string }[];
+  /** A shield's base dye (from the banner it was made with). */
+  base_color?: string;
+  /** Decorated pot sides as item ids, in Minecraft's order: back, left, right, front. */
+  pot_decorations?: string[];
+  /** A player head's owner (only noted: skins are not resolved here). */
+  profile?: { name?: string };
 }
 
 type Obj = Record<string, unknown>;
@@ -31,6 +39,10 @@ const num = (v: unknown, at: string): number => (typeof v === 'number' && Number
 const str = (v: unknown, at: string): string => (typeof v === 'string' && v.length > 0 ? v : bad(`${at}: expected a string`));
 const bool = (v: unknown, at: string): boolean => (typeof v === 'boolean' ? v : num(v, at) !== 0);
 const color = (v: unknown, at: string): number => parseColor(v) ?? bad(`${at}: expected a colour`);
+const dye = (v: unknown, at: string): string => {
+  const name = stripNs(str(v, at));
+  return name in DYE_COLORS ? name : bad(`${at}: unknown dye colour "${name}"`);
+};
 const arr = (v: unknown, at: string): unknown[] => (v === undefined ? [] : Array.isArray(v) ? v : bad(`${at}: expected a list`));
 
 export function parseComponents(raw: string | undefined): Components {
@@ -101,6 +113,23 @@ export function normalizeComponents(input: unknown): Components {
         if (e.asset_id !== undefined) out.equippable.asset_id = withNs(str(e.asset_id, 'equippable.asset_id'));
         break;
       }
+      case 'banner_patterns':
+        out.banner_patterns = arr(v, key).map((layer, i) => {
+          if (!isObject(layer)) return bad(`banner_patterns[${i}]: expected an object`);
+          // a registered pattern id, or an inline pattern whose asset_id names the texture
+          const p = isObject(layer.pattern) ? layer.pattern.asset_id : layer.pattern;
+          return { pattern: withNs(str(p, `banner_patterns[${i}].pattern`)), color: dye(layer.color, `banner_patterns[${i}].color`) };
+        });
+        break;
+      case 'base_color':
+        out.base_color = dye(v, key);
+        break;
+      case 'pot_decorations':
+        out.pot_decorations = arr(v, key).slice(0, 4).map((id, i) => withNs(str(id, `pot_decorations[${i}]`)));
+        break;
+      case 'profile':
+        out.profile = typeof v === 'string' ? { name: v } : isObject(v) && typeof v.name === 'string' ? { name: v.name } : {};
+        break;
       default:
         break; // not render-relevant
     }

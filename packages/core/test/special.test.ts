@@ -23,6 +23,23 @@ const pack = fixturePack({
   [`${A}models/item/skull.json`]: { display: { gui: GUI } },
   [`${A}textures/entity/skeleton/skeleton.png`]: tex(64, 32),
   [`${A}items/mystery.json`]: special({ type: 'minecraft:mystery' }, 'minecraft:item/skull'),
+  [`${A}textures/entity/banner_base.png`]: tex(64, 64),
+  [`${A}textures/entity/banner/base.png`]: tex(64, 64),
+  [`${A}textures/entity/banner/creeper.png`]: tex(64, 64),
+  [`${A}textures/entity/shield_base.png`]: tex(64, 64),
+  [`${A}textures/entity/shield_base_nopattern.png`]: tex(64, 64),
+  [`${A}textures/entity/shield/base.png`]: tex(64, 64),
+  [`${A}textures/entity/shield/creeper.png`]: tex(64, 64),
+  [`${A}textures/entity/decorated_pot/decorated_pot_base.png`]: tex(64, 64),
+  [`${A}textures/entity/decorated_pot/decorated_pot_side.png`]: tex(64, 64),
+  [`${A}textures/entity/decorated_pot/angler_pottery_pattern.png`]: tex(64, 64),
+  [`${A}textures/entity/player/wide/steve.png`]: tex(64, 64),
+  [`${A}textures/entity/copper_golem/copper_golem.png`]: tex(64, 64),
+  [`${A}items/red_banner.json`]: special({ type: 'minecraft:banner', color: 'red' }, 'minecraft:item/skull'),
+  [`${A}items/shield.json`]: special({ type: 'minecraft:shield' }, 'minecraft:item/skull'),
+  [`${A}items/decorated_pot.json`]: special({ type: 'minecraft:decorated_pot' }, 'minecraft:item/skull'),
+  [`${A}items/player_head.json`]: special({ type: 'minecraft:player_head' }, 'minecraft:item/skull'),
+  [`${A}items/copper_golem_statue.json`]: special({ type: 'minecraft:copper_golem_statue', pose: 'sitting', texture: 'minecraft:textures/entity/copper_golem/copper_golem.png' }, 'minecraft:item/skull'),
 });
 
 function bounds(m: ItemMesh) {
@@ -94,7 +111,58 @@ describe('special models (entity-model items)', () => {
   });
 });
 
+const textures = (m: ItemMesh) => [...new Set(m.quads.map((q) => q.tint.toString(16)))];
+describe('special models with layers (banners, shield patterns, pots, player heads, statues)', () => {
+  it('banner: pole and bar, the flag in its base colour, then each pattern layer in its dye colour', () => {
+    const plain = renderItem(pack, 'red_banner');
+    expect(plain.warnings).toEqual([]);
+    expect(textures(plain)).toEqual(expect.arrayContaining(['ffffff', 'b02e26'])); // wood untinted, flag red
+    const m = renderItem(pack, 'red_banner', { components: { banner_patterns: [{ pattern: 'minecraft:creeper', color: 'black' }] } });
+    expect(m.quads.length).toBe(plain.quads.length + 6); // one more flag layer
+    expect(textures(m)).toContain('1d1d21');
+    expect(m.quads.every(facesOutward)).toBe(true);
+  });
+
+  it('shield: with patterns it uses the base colour and pattern layers', () => {
+    const plain = renderItem(pack, 'shield');
+    const m = renderItem(pack, 'shield', { components: { base_color: 'blue', banner_patterns: [{ pattern: 'minecraft:creeper', color: 'black' }] } });
+    expect(m.warnings).toEqual([]);
+    expect(m.quads.length).toBe(plain.quads.length + 12); // base layer + one pattern over the plate
+    expect(textures(m)).toEqual(expect.arrayContaining(['3c44aa', '1d1d21']));
+  });
+
+  it('decorated pot: neck, top, bottom and four sides', () => {
+    const m = renderItem(pack, 'decorated_pot', { components: { pot_decorations: ['minecraft:brick', 'minecraft:angler_pottery_sherd'] } });
+    expect(m.warnings).toEqual([]);
+    expect(m.quads.length).toBeGreaterThanOrEqual(12);
+    expect(m.quads.every(facesOutward)).toBe(true);
+  });
+
+  it('player head: the humanoid head with the default skin; a named profile is noted, not resolved', () => {
+    const m = renderItem(pack, 'player_head');
+    expect(m.warnings).toEqual([]);
+    expect(m.quads).toHaveLength(12); // head + hat layer
+    const named = renderItem(pack, 'player_head', { components: { profile: { name: 'Notch' } } });
+    expect(named.warnings.map((w) => w.code)).toEqual(['SKIN_FALLBACK']);
+  });
+
+  it('copper golem statue: the posed golem standing on the block', () => {
+    const m = renderItem(pack, 'copper_golem_statue');
+    expect(m.warnings).toEqual([]);
+    expect(m.quads.length).toBeGreaterThan(12);
+    expect(m.quads.every(facesOutward)).toBe(true);
+    expect(bounds(m).min[1]).toBeGreaterThanOrEqual(-0.05);
+  });
+});
+
 describe.skipIf(!hasVanilla)('special models (vanilla)', () => {
+  it('every vanilla special item renders, with no placeholder left', () => {
+    const v = vanillaPack();
+    const ids = v.list('assets/minecraft/items/').map((p) => p.slice('assets/minecraft/items/'.length, -'.json'.length));
+    const unsupported = ids.filter((id) => renderItem(v, id).warnings.some((w) => w.code === 'UNSUPPORTED_SPECIAL'));
+    expect(unsupported).toEqual([]);
+  });
+
   it('chests, shulker boxes, beds, heads, trident, conduit and shield render without warnings', () => {
     const v = vanillaPack();
     for (const id of ['chest', 'trapped_chest', 'ender_chest', 'oxidized_copper_chest', 'shulker_box', 'lime_shulker_box', 'cyan_bed',

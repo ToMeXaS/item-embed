@@ -108,3 +108,20 @@ describe('canonicalKey', () => {
     expect(canonicalKey({ b: 1, a: { d: [1], c: 2 } })).toBe(canonicalKey({ a: { c: 2, d: [1] }, b: 1 }));
   });
 });
+
+describe('parseComponents (banners, pots, heads)', () => {
+  it('reads banner patterns (id or inline asset), base colour, pot decorations and a head profile', () => {
+    const c = parseComponents(
+      '{banner_patterns:[{pattern:"creeper",color:"black"},{pattern:{asset_id:"my:flower"},color:"lime"}],base_color:"red",' +
+        'pot_decorations:["brick","angler_pottery_sherd"],profile:{name:"Notch"}}',
+    );
+    expect(c.banner_patterns).toEqual([{ pattern: 'minecraft:creeper', color: 'black' }, { pattern: 'my:flower', color: 'lime' }]);
+    expect(c.base_color).toBe('red');
+    expect(c.pot_decorations).toEqual(['minecraft:brick', 'minecraft:angler_pottery_sherd']);
+    expect(c.profile).toEqual({ name: 'Notch' });
+  });
+
+  it('rejects unknown dye colours', () => {
+    expect(() => parseComponents('{base_color:"sparkly"}')).toThrow(RenderError);
+  });
+});

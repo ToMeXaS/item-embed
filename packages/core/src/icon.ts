@@ -77,7 +77,7 @@ export function itemIcon(pack: Pack, itemId: string, components: Components = {}
       const m = resolver.resolve(p.model);
       return m ? { solid: !m.generated && m.elements.length > 0 } : undefined;
     }
-    return p.reason === 'special' && p.special && specialSolids(p.special) ? { solid: true } : undefined;
+    return p.reason === 'special' && p.special && specialSolids(p.special, components) ? { solid: true } : undefined;
   });
   if (drawable.every(Boolean) && drawable.some((d) => d!.solid)) {
     const mesh = renderItem(pack, itemId, { components, display: 'gui' });
