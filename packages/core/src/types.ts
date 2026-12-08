@@ -42,4 +42,12 @@ export interface ResolvedModel {
 }
 
 /** One quad in model units (0–16). positions: 4 corners × xyz (TL, TR, BR, BL seen from outside). uvs: 4 × uv in atlas space. */
-export interface MeshQuad { positions: number[]; uvs: number[]; normal: Vec3; tint: number; shade: boolean }
+export interface MeshQuad {
+  positions: number[];
+  uvs: number[];
+  normal: Vec3;
+  tint: number;
+  shade: boolean;
+  /** Present (true) when the texture is partly see-through (stained glass, ice): drawn blended, after solid faces. */
+  translucent?: true;
+}

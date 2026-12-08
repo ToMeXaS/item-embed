@@ -37,6 +37,18 @@ describe('buildItemObject', () => {
     const group = buildItemObject(mesh, new THREE.Texture());
     expect(group.children.map((c) => c.name).sort()).toEqual(['flat', 'shaded']);
   });
+
+  it('draws translucent quads (stained glass) in their own blended mesh, after the solid ones', () => {
+    const mesh = { quads: [quad(true), { ...quad(true), translucent: true }] } as ItemMeshJson;
+    const group = buildItemObject(mesh, new THREE.Texture());
+    const glass = group.getObjectByName('shaded-translucent') as THREE.Mesh;
+    const solid = group.getObjectByName('shaded') as THREE.Mesh;
+    const m = glass.material as THREE.Material;
+    expect(m.transparent).toBe(true);
+    expect(m.depthWrite).toBe(false);
+    expect((solid.material as THREE.Material).transparent).toBe(false);
+    expect(glass.renderOrder).toBeGreaterThan(solid.renderOrder);
+  });
 });
 
 describe('applyDisplay', () => {

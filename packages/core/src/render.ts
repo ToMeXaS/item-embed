@@ -9,7 +9,7 @@ import { generatedQuads, type GeneratedLayer } from './generated';
 import { loadTexture, MISSING_TEXTURE, type RGBAImage } from './textures';
 import { buildAtlas } from './atlas';
 import { separateCoplanar } from './coplanar';
-import { toMeshQuads } from './mesh-quads';
+import { isTranslucent, toMeshQuads } from './mesh-quads';
 import { armourItemMesh, armourSlotOf, type ItemForm } from './form3d';
 import { assetPath, withNs } from './ids';
 
@@ -115,7 +115,8 @@ export function renderItem(pack: Pack, itemId: string, options: RenderOptions = 
   }
 
   const atlas = buildAtlas(images);
-  const meshQuads = toMeshQuads(separateCoplanar(solids).flat(), atlas);
+  const translucent = new Set([...images].filter(([, img]) => isTranslucent(img)).map(([id]) => id));
+  const meshQuads = toMeshQuads(separateCoplanar(solids).flat(), atlas, translucent);
 
   const c = ctx.components;
   return {

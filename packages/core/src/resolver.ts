@@ -85,7 +85,11 @@ export class ModelResolver {
       elements: elements.map((el) => ({
         ...el,
         faces: Object.fromEntries(
-          Object.entries(el.faces ?? {}).map(([name, face]) => [name, { ...(face as ModelFace), texture: resolveRef((face as ModelFace).texture) }]),
+          // A face's texture always names a slot; Minecraft accepts it with or without '#' (heavy_core: "all").
+          Object.entries(el.faces ?? {}).map(([name, face]) => {
+            const t = String((face as ModelFace).texture ?? '');
+            return [name, { ...(face as ModelFace), texture: resolveRef(t.startsWith('#') ? t : `#${t}`) }];
+          }),
         ),
       })),
       display,

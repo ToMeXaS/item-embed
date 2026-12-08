@@ -1,6 +1,7 @@
 import type { MeshQuad } from './types';
 import type { Quad } from './geometry';
 import type { Atlas } from './atlas';
+import type { RGBAImage } from './textures';
 
 /**
  * Texels each face's UV corners are pulled toward the face's UV centre (Minecraft's "UV shrink"). Pixels whose
@@ -13,8 +14,17 @@ export const UV_INSET_TEXELS = 1 / 32;
 const toward = (value: number, centre: number, amount: number) =>
   value < centre ? Math.min(value + amount, centre) : value > centre ? Math.max(value - amount, centre) : value;
 
-/** Maps quads' texture-space UVs into the atlas, inset by UV_INSET_TEXELS. */
-export function toMeshQuads(quads: Quad[], atlas: Atlas): MeshQuad[] {
+/**
+ * Whether an image has partly transparent texels (stained glass, ice): alpha past the cutout threshold (0.1) but
+ * clearly below opaque, so antialiased cutout edges don't count.
+ */
+export function isTranslucent(image: RGBAImage): boolean {
+  for (let i = 3; i < image.data.length; i += 4) if (image.data[i] >= 26 && image.data[i] < 230) return true;
+  return false;
+}
+
+/** Maps quads' texture-space UVs into the atlas, inset by UV_INSET_TEXELS; flags quads using a translucent texture. */
+export function toMeshQuads(quads: Quad[], atlas: Atlas, translucent: ReadonlySet<string> = new Set()): MeshQuad[] {
   const du = UV_INSET_TEXELS / atlas.width;
   const dv = UV_INSET_TEXELS / atlas.height;
   return quads.map((q) => {
@@ -28,6 +38,7 @@ export function toMeshQuads(quads: Quad[], atlas: Atlas): MeshQuad[] {
       normal: q.normal,
       tint: q.tint,
       shade: q.shade,
+      ...(translucent.has(q.texture) ? { translucent: true as const } : {}),
     };
   });
 }

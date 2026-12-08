@@ -32,14 +32,19 @@ export function quadsToGeometry(quads: MeshQuad[], origin: [number, number, numb
 
 export function buildItemObject(mesh: ItemMeshJson, atlas: THREE.Texture): THREE.Group {
   const group = new THREE.Group();
-  for (const shade of [true, false]) {
-    const quads = mesh.quads.filter((q) => q.shade === shade);
-    if (quads.length === 0) continue;
-    const params = { map: atlas, vertexColors: true, alphaTest: 0.1 };
-    const material = shade ? new THREE.MeshLambertMaterial(params) : new THREE.MeshBasicMaterial(params);
-    const m = new THREE.Mesh(quadsToGeometry(quads), material);
-    m.name = shade ? 'shaded' : 'flat';
-    group.add(m);
+  // Solid/cutout faces first; translucent ones (stained glass, ice) blended over them without writing depth,
+  // like Minecraft's translucent layer.
+  for (const translucent of [false, true]) {
+    for (const shade of [true, false]) {
+      const quads = mesh.quads.filter((q) => q.shade === shade && (q.translucent === true) === translucent);
+      if (quads.length === 0) continue;
+      const params = { map: atlas, vertexColors: true, alphaTest: 0.1, ...(translucent ? { transparent: true, depthWrite: false } : {}) };
+      const material = shade ? new THREE.MeshLambertMaterial(params) : new THREE.MeshBasicMaterial(params);
+      const m = new THREE.Mesh(quadsToGeometry(quads), material);
+      m.name = `${shade ? 'shaded' : 'flat'}${translucent ? '-translucent' : ''}`;
+      m.renderOrder = translucent ? 1 : 0;
+      group.add(m);
+    }
   }
   return group;
 }

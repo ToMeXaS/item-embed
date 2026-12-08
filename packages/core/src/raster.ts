@@ -47,11 +47,26 @@ export function rasterize(input: RasterInput, size = 64): RGBAImage {
   const depth = new Float32Array(size * size).fill(-Infinity);
   const { atlas } = input;
 
-  for (const q of input.quads) {
-    const pts = [0, 1, 2, 3].map((i) => {
+  const project = (q: MeshQuad) =>
+    [0, 1, 2, 3].map((i) => {
       const p = transformPoint(model, [q.positions[i * 3] / 16 - 0.5, q.positions[i * 3 + 1] / 16 - 0.5, q.positions[i * 3 + 2] / 16 - 0.5]);
       return { x: (p[0] + 0.5) * size, y: (0.5 - p[1]) * size, z: p[2], u: q.uvs[i * 2], v: q.uvs[i * 2 + 1] };
     });
+  // Solid and cutout faces first (depth-buffered); then translucent ones far to near, blended over them without
+  // writing depth, like Minecraft's translucent layer.
+  const solid = input.quads.filter((q) => !q.translucent).map((q) => ({ q, pts: project(q) }));
+  const translucent = input.quads
+    .filter((q) => q.translucent)
+    .map((q) => ({ q, pts: project(q) }))
+    .sort((a, b) => a.pts.reduce((s, p) => s + p.z, 0) - b.pts.reduce((s, p) => s + p.z, 0));
+
+  // Which quad last covered each pixel: a pixel on the diagonal shared by a quad's two triangles must be drawn
+  // once, or blended faces would get a darker seam.
+  const coveredBy = new Int32Array(size * size).fill(-1);
+  let quadIndex = 0;
+  for (const { q, pts } of [...solid, ...translucent]) {
+    const blend = q.translucent === true;
+    const self = quadIndex++;
     const light = q.shade ? itemBrightness(transformPoint(rotate, q.normal), input.guiLight) : 1;
     const tint = [((q.tint >> 16) & 255) / 255, ((q.tint >> 8) & 255) / 255, (q.tint & 255) / 255].map((c) => c * light);
     for (const [a, b, c] of [[pts[0], pts[1], pts[2]], [pts[0], pts[2], pts[3]]]) {
@@ -69,17 +84,24 @@ export function rasterize(input: RasterInput, size = 64): RGBAImage {
           if (w0 < 0 || w1 < 0 || w2 < 0) continue;
           const z = w0 * a.z + w1 * b.z + w2 * c.z;
           const i = y * size + x;
-          if (z <= depth[i]) continue;
+          if (z <= depth[i] || coveredBy[i] === self) continue;
           const u = w0 * a.u + w1 * b.u + w2 * c.u, v = w0 * a.v + w1 * b.v + w2 * c.v;
           const tx = Math.min(atlas.width - 1, Math.max(0, Math.floor(u * atlas.width)));
           const ty = Math.min(atlas.height - 1, Math.max(0, Math.floor(v * atlas.height)));
           const s = (ty * atlas.width + tx) * 4;
           if (atlas.data[s + 3] < 26) continue; // alpha test, as in the viewer (0.1)
-          depth[i] = z;
-          out[i * 4] = Math.round(atlas.data[s] * tint[0]);
-          out[i * 4 + 1] = Math.round(atlas.data[s + 1] * tint[1]);
-          out[i * 4 + 2] = Math.round(atlas.data[s + 2] * tint[2]);
-          out[i * 4 + 3] = 255;
+          coveredBy[i] = self;
+          const rgb = [0, 1, 2].map((k) => atlas.data[s + k] * tint[k]);
+          if (!blend) {
+            depth[i] = z;
+            out.set([Math.round(rgb[0]), Math.round(rgb[1]), Math.round(rgb[2]), 255], i * 4);
+            continue;
+          }
+          // source-over onto what is already there (straight alpha)
+          const sa = atlas.data[s + 3] / 255, da = out[i * 4 + 3] / 255;
+          const oa = sa + da * (1 - sa);
+          for (let k = 0; k < 3; k++) out[i * 4 + k] = Math.round((rgb[k] * sa + out[i * 4 + k] * da * (1 - sa)) / oa);
+          out[i * 4 + 3] = Math.round(oa * 255);
         }
       }
     }
