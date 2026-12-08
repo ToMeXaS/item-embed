@@ -15,6 +15,9 @@
   --radius: 10px;
   --font: 'Atkinson Hyperlegible', system-ui, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+  /* Minecraft inventory: raised panel, sunken slots, bevelled edges */
+  --mc-panel: #c6c6c6; --mc-slot: #8b8b8b; --mc-slot-hover: #a9a9a9; --mc-hi: #ffffff; --mc-lo: #373737; --mc-edge: #555555;
+  --mc-thumb-active: #d4d4d4; --mc-thumb-off: #a0a0a0; --mc-thumb-off-hi: #c6c6c6; --mc-thumb-off-lo: #6f6f6f; --mc-text: #373737;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -22,6 +25,8 @@
     --bg: #14181b; --panel: #1c2226; --ink: #e3e8ea; --muted: #9aa6ad; --line: #2d353a; --accent: #6ccfb9;
     --accent-ink: #0f1a17; --accent-soft: #1e3a34; --field: #161b1e; --danger: #f08a77; --code-bg: #11161a;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.25);
+    --mc-panel: #3b3d40; --mc-slot: #24262a; --mc-slot-hover: #33363b; --mc-hi: #5d6066; --mc-lo: #0e0f11; --mc-edge: #18191c;
+    --mc-thumb-active: #50545a; --mc-thumb-off: #2e3034; --mc-thumb-off-hi: #45484d; --mc-thumb-off-lo: #1a1b1e; --mc-text: #b9c0c4;
     color-scheme: dark;
   }
 }
@@ -29,6 +34,8 @@
   --bg: #14181b; --panel: #1c2226; --ink: #e3e8ea; --muted: #9aa6ad; --line: #2d353a; --accent: #6ccfb9;
   --accent-ink: #0f1a17; --accent-soft: #1e3a34; --field: #161b1e; --danger: #f08a77; --code-bg: #11161a;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.25);
+  --mc-panel: #3b3d40; --mc-slot: #24262a; --mc-slot-hover: #33363b; --mc-hi: #5d6066; --mc-lo: #0e0f11; --mc-edge: #18191c;
+  --mc-thumb-active: #50545a; --mc-thumb-off: #2e3034; --mc-thumb-off-hi: #45484d; --mc-thumb-off-lo: #1a1b1e; --mc-text: #b9c0c4;
   color-scheme: dark;
 }
 
@@ -103,21 +110,21 @@ details.inline > summary { font-weight: 400; }
 /* Minecraft inventory: the one loud element. Real slot bevels, pixel-sharp icons. */
 .mc-slot, .inventory-grid button {
   display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border-radius: 0;
-  background: #8b8b8b; border: 2px solid; border-color: #373737 #ffffff #ffffff #373737;
+  background: var(--mc-slot); border: 2px solid; border-color: var(--mc-lo) var(--mc-hi) var(--mc-hi) var(--mc-lo);
 }
 .mc-slot img, .inventory-grid img { width: 32px; height: 32px; image-rendering: pixelated; }
-.inventory { display: flex; gap: 6px; align-items: stretch; background: #c6c6c6; padding: 8px; border: 3px solid; border-color: #ffffff #555555 #555555 #ffffff; border-radius: 4px; }
+.inventory { display: flex; gap: 6px; align-items: stretch; background: var(--mc-panel); padding: 8px; border: 3px solid; border-color: var(--mc-hi) var(--mc-edge) var(--mc-edge) var(--mc-hi); border-radius: 4px; }
 .inventory-grid { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, 40px); grid-auto-rows: 40px; gap: 0; justify-content: center; height: 240px; overflow-y: auto; scrollbar-width: none; }
 .inventory-grid::-webkit-scrollbar { display: none; }
 /* Creative-inventory scrollbar: a recessed track and a raised stone handle (greyed out when nothing scrolls). */
-.mc-scroll { position: relative; flex: none; width: 28px; background: #8b8b8b; border: 2px solid; border-color: #373737 #ffffff #ffffff #373737; touch-action: none; cursor: pointer; }
-.mc-scroll-thumb { position: absolute; top: 0; left: 0; width: 24px; height: 30px; background: #c6c6c6; border: 2px solid; border-color: #ffffff #555555 #555555 #ffffff; box-sizing: border-box; }
-.mc-scroll.dragging .mc-scroll-thumb { background: #d4d4d4; }
+.mc-scroll { position: relative; flex: none; width: 28px; background: var(--mc-slot); border: 2px solid; border-color: var(--mc-lo) var(--mc-hi) var(--mc-hi) var(--mc-lo); touch-action: none; cursor: pointer; }
+.mc-scroll-thumb { position: absolute; top: 0; left: 0; width: 24px; height: 30px; background: var(--mc-panel); border: 2px solid; border-color: var(--mc-hi) var(--mc-edge) var(--mc-edge) var(--mc-hi); box-sizing: border-box; }
+.mc-scroll.dragging .mc-scroll-thumb { background: var(--mc-thumb-active); }
 .mc-scroll.disabled { cursor: default; }
-.mc-scroll.disabled .mc-scroll-thumb { background: #a0a0a0; border-color: #c6c6c6 #6f6f6f #6f6f6f #c6c6c6; }
-.inventory-grid button:hover { background: #a9a9a9; }
-.inventory-grid button[aria-selected='true'] { background: #a9a9a9; box-shadow: inset 0 0 0 2px var(--accent); }
-.inventory-grid:empty::after { content: 'No items match'; grid-column: 1 / -1; padding: 24px 8px; color: #373737; text-align: center; font-size: 0.92rem; }
+.mc-scroll.disabled .mc-scroll-thumb { background: var(--mc-thumb-off); border-color: var(--mc-thumb-off-hi) var(--mc-thumb-off-lo) var(--mc-thumb-off-lo) var(--mc-thumb-off-hi); }
+.inventory-grid button:hover { background: var(--mc-slot-hover); }
+.inventory-grid button[aria-selected='true'] { background: var(--mc-slot-hover); box-shadow: inset 0 0 0 2px var(--accent); }
+.inventory-grid:empty::after { content: 'No items match'; grid-column: 1 / -1; padding: 24px 8px; color: var(--mc-text); text-align: center; font-size: 0.92rem; }
 .picked { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .picked code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
