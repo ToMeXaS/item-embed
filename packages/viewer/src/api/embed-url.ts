@@ -19,6 +19,8 @@ export interface PlaygroundState {
   pack: PackSource;
   item: Target;
   display: string;
+  /** 3d: show the item's 3D form (armour); only offered when the server says it has one. */
+  form: '2d' | '3d';
   skin: string;
   model: 'auto' | 'classic' | 'slim';
   slots: Record<Slot, Target>;
@@ -35,6 +37,7 @@ export function initialState(): PlaygroundState {
     pack: { mode: 'registered', id: 'vanilla' },
     item: emptyTarget('diamond_sword'),
     display: 'gui',
+    form: '2d',
     skin: '',
     model: 'auto',
     slots: Object.fromEntries(SLOTS.map((s) => [s, emptyTarget()])) as Record<Slot, Target>,
@@ -78,6 +81,7 @@ export function embedUrl(origin: string, s: PlaygroundState): string {
     const c = componentsOf(s.item);
     if (c) q.set('components', c);
     if (s.display !== 'gui') q.set('display', s.display);
+    if (s.form === '3d') q.set('form', '3d');
   }
   if (BG_HEX[s.bg]) q.set('bg', BG_HEX[s.bg]!);
   if (!s.rotate) q.set('auto_rotate', '0');

@@ -100,6 +100,13 @@
           <input type="range" id="opt-damage" min="0" max="100" value="0" />
           <output id="opt-damage-out" for="opt-damage">New</output>
         </label>
+        <div class="field" id="form-field" hidden>
+          <span>Look</span>
+          <div class="segmented small" aria-label="Item look">
+            <button type="button" data-form="2d" aria-pressed="true">2D item</button>
+            <button type="button" data-form="3d" aria-pressed="false">3D worn</button>
+          </div>
+        </div>
         <label class="field" id="display-field">
           <span>Shown as</span>
           <select id="display">
@@ -176,6 +183,7 @@
             <tr><td><code>components</code></td><td>URL-encoded SNBT or JSON. Used: <code>dyed_color</code>, <code>custom_model_data</code>, <code>item_model</code>, <code>trim</code>, <code>damage</code>, <code>max_damage</code>, <code>potion_contents</code>, <code>charged_projectiles</code>, <code>enchantments</code>, <code>enchantment_glint_override</code>. Max 8192 characters.</td><td>none</td></tr>
             <tr><td><code>pack</code></td><td>A pack id registered on the server, or a pack URL (see Packs)</td><td><code>vanilla</code></td></tr>
             <tr><td><code>display</code></td><td><code>gui</code>, <code>ground</code>, <code>fixed</code>, <code>head</code>, <code>thirdperson_righthand</code>, <code>firstperson_righthand</code>, <code>none</code></td><td><code>gui</code></td></tr>
+            <tr><td><code>form</code></td><td><code>2d</code> (the item as in the inventory) or <code>3d</code>: armour and elytra as their worn pieces. Items without a 3D form ignore it with a <code>NO_3D_FORM</code> warning.</td><td><code>2d</code></td></tr>
             <tr><td><code>auto_rotate</code></td><td><code>0</code> off, <code>1</code> on, or a speed</td><td><code>1</code></td></tr>
             <tr><td><code>glint</code></td><td><code>auto</code> (from enchantments or the override), <code>on</code>, <code>off</code></td><td><code>auto</code></td></tr>
             <tr><td><code>bg</code></td><td><code>transparent</code> or a hex colour (<code>1c2226</code>)</td><td><code>transparent</code></td></tr>
@@ -240,7 +248,7 @@
           <li>Rendering follows Minecraft 1.21.11 item definitions, including <code>custom_model_data</code> and <code>item_model</code> from server resource packs.</li>
           <li>Special models (chests, banners, shields, beds) show a placeholder cube for now and report <code>UNSUPPORTED_SPECIAL</code>.</li>
           <li>Animated textures show their first frame.</li>
-          <li>Raw data: <code>GET /api/item/&lt;id&gt;/mesh</code>, icons at <code>GET /api/item/&lt;id&gt;/icon.png</code>, item lists at <code>GET /api/items?pack=…</code>.</li>
+          <li>Raw data: <code>GET /api/item/&lt;id&gt;/mesh</code>, icons at <code>GET /api/item/&lt;id&gt;/icon.png</code> (<code>size</code> 16–256, default 64; <code>form</code>), whether an item has a 3D form at <code>GET /api/item/&lt;id&gt;/info</code>, item lists at <code>GET /api/items?pack=…</code>.</li>
         </ul>
       </section>
     </div>

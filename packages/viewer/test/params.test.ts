@@ -2,12 +2,22 @@ import { describe, it, expect } from 'vitest';
 import { applySet, meshUrl, parseEmbedParams, playerMeshUrl } from '../src/embed/params';
 import { isInbound } from '../src/embed/protocol';
 
+describe('form', () => {
+  it('reads form and forwards it to the mesh URL only when 3d', () => {
+    expect(parseEmbedParams('?item=iron_chestplate&form=3d').form).toBe('3d');
+    expect(parseEmbedParams('?form=xyz').form).toBe('2d');
+    expect(meshUrl(parseEmbedParams('?item=stick'))).not.toContain('form=');
+    expect(meshUrl(parseEmbedParams('?item=iron_chestplate&form=3d'))).toContain('form=3d');
+    expect(applySet(parseEmbedParams('?item=iron_chestplate'), { type: 'mcr:set', form: '3d' }).form).toBe('3d');
+  });
+});
+
 describe('parseEmbedParams', () => {
   it('applies defaults', () => {
     expect(parseEmbedParams('?item=diamond_sword')).toEqual({
       item: 'diamond_sword', components: '', pack: 'vanilla', display: 'gui', autoRotate: 1,
       glint: 'auto', bg: 'transparent', ui: false, lighting: 'item', use: 0,
-      view: 'item', skin: '', model: 'auto',
+      view: 'item', skin: '', model: 'auto', form: '2d',
       slots: {
         helmet: { item: '', components: '' }, chestplate: { item: '', components: '' }, leggings: { item: '', components: '' },
         boots: { item: '', components: '' }, mainhand: { item: '', components: '' }, offhand: { item: '', components: '' },

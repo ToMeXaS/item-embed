@@ -56,3 +56,19 @@ test('in dark mode the embed stays transparent over the page', async ({ browser 
   expect(brightness).toBeLessThan(90);
   await context.close();
 });
+
+test('armour can be shown in 3D; items without a 3D form hide the toggle', async ({ page }) => {
+  await page.goto('/api');
+  await page.locator('#grid button').first().waitFor();
+  await page.fill('#search', 'diamond_chestplate');
+  await page.locator('#grid button[data-id="minecraft:diamond_chestplate"]').click();
+  await expect(page.locator('#form-field')).toBeVisible();
+  await page.locator('[data-form="3d"]').click();
+  await expect(page.locator('#snippet')).toContainText('form=3d');
+  await expect(page.locator('#frame')).toHaveAttribute('src', /form=3d/);
+  await expect(page.locator('#log')).toContainText('"type":"mcr:loaded","item":"minecraft:diamond_chestplate"', { timeout: 30_000 });
+  await page.fill('#search', 'stick');
+  await page.locator('#grid button[data-id="minecraft:stick"]').click();
+  await expect(page.locator('#form-field')).toBeHidden();
+  await expect(page.locator('#snippet')).not.toContainText('form=3d');
+});

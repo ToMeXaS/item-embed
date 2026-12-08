@@ -3,6 +3,19 @@ import { buildComponents, DEFAULT_OPTIONS, isArmor } from '../src/api/item-optio
 import { componentsOf, embedUrl, initialState, packQuery, type PlaygroundState } from '../src/api/embed-url';
 import { filterItems, namespaces } from '../src/api/item-filter';
 
+describe('form in the embed URL', () => {
+  it('writes form=3d only when chosen, and only for the item view', () => {
+    const s = initialState();
+    s.item.item = 'iron_chestplate';
+    expect(s.form).toBe('2d');
+    expect(embedUrl('http://x', s)).not.toContain('form=');
+    s.form = '3d';
+    expect(embedUrl('http://x', s)).toContain('form=3d');
+    s.view = 'player';
+    expect(embedUrl('http://x', s)).not.toContain('form=');
+  });
+});
+
 describe('buildComponents', () => {
   it('is empty for default options', () => {
     expect(buildComponents(DEFAULT_OPTIONS)).toBe('');

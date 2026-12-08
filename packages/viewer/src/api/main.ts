@@ -191,7 +191,45 @@ function renderTarget() {
   ($('opt-damage') as HTMLInputElement).value = String(Math.round(o.damage * 100));
   renderDamageLabel();
   renderAdvanced();
+  void refreshForm();
 }
+
+// ---------- 2D / 3D look (items with a 3D form: armour) ----------
+let formRequest = 0;
+function renderForm(available: boolean) {
+  $('form-field').hidden = !available || state.view !== 'item';
+  document.querySelectorAll<HTMLButtonElement>('[data-form]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.form === state.form)));
+}
+/** Asks the server whether the shown item has a 3D form; offers the toggle only then (else back to 2D). */
+async function refreshForm() {
+  const id = state.item.item;
+  const request = ++formRequest;
+  let available = false;
+  if (id && state.view === 'item') {
+    const q = packQuery(state);
+    const c = componentsOf(state.item);
+    if (c) q.set('components', c);
+    try {
+      const res = await fetch(`/api/item/${encodeURIComponent(id)}/info${q.toString() ? `?${q}` : ''}`);
+      available = res.ok && (await res.json()).form3d === true;
+    } catch {
+      available = false;
+    }
+  }
+  if (request !== formRequest) return; // a newer item/option change won
+  if (!available && state.form !== '2d') {
+    state.form = '2d';
+    update();
+  }
+  renderForm(available);
+}
+document.querySelectorAll<HTMLButtonElement>('[data-form]').forEach((b) =>
+  b.addEventListener('click', () => {
+    state.form = b.dataset.form === '3d' ? '3d' : '2d';
+    renderForm(true);
+    update();
+  }),
+);
 
 function renderDamageLabel() {
   const v = Number(($('opt-damage') as HTMLInputElement).value);
@@ -219,6 +257,7 @@ function onOptionsChanged() {
   renderDamageLabel();
   renderAdvanced();
   update();
+  void refreshForm();
 }
 for (const id of ['opt-enchanted', 'opt-dye-on', 'opt-dye', 'opt-trim-material', 'opt-trim-pattern', 'opt-damage']) {
   $(id).addEventListener('input', onOptionsChanged);
@@ -227,6 +266,7 @@ $('advanced-text').addEventListener('input', () => {
   target().advanced = $<HTMLTextAreaElement>('advanced-text').value;
   $('advanced-reset').hidden = false;
   update();
+  void refreshForm();
 });
 $('advanced-reset').addEventListener('click', () => {
   target().advanced = null;

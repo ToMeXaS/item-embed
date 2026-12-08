@@ -21,6 +21,8 @@ export interface EmbedParams {
   view: 'item' | 'player';
   skin: string;
   model: 'auto' | 'classic' | 'slim';
+  /** 3d: items with a 3D form (armour) are shown as it. */
+  form: '2d' | '3d';
   slots: Record<PlayerSlot, { item: string; components: string }>;
 }
 
@@ -28,7 +30,7 @@ export interface SetMessage {
   type: 'mcr:set';
   item?: string; components?: string; pack?: string; display?: string; glint?: string;
   bg?: string; auto_rotate?: number | string; lighting?: string; use?: number | string;
-  view?: string; skin?: string; model?: string;
+  view?: string; skin?: string; model?: string; form?: string;
   helmet?: string; chestplate?: string; leggings?: string; boots?: string; mainhand?: string; offhand?: string;
   helmet_components?: string; chestplate_components?: string; leggings_components?: string;
   boots_components?: string; mainhand_components?: string; offhand_components?: string;
@@ -65,6 +67,7 @@ function fromRecord(get: (k: string) => string | null | undefined, base?: EmbedP
     view: oneOf(get('view'), ['item', 'player'] as const, base?.view ?? 'item'),
     skin: get('skin') ?? base?.skin ?? '',
     model: oneOf(get('model'), ['auto', 'classic', 'slim'] as const, base?.model ?? 'auto'),
+    form: oneOf(get('form'), ['2d', '3d'] as const, base?.form ?? '2d'),
     slots: Object.fromEntries(
       PLAYER_SLOTS.map((s) => [s, {
         item: get(s) ?? base?.slots[s].item ?? '',
@@ -87,6 +90,7 @@ export function applySet(current: EmbedParams, msg: SetMessage): EmbedParams {
 export function meshUrl(p: EmbedParams): string {
   const q = new URLSearchParams({ pack: p.pack, display: p.display === 'none' ? 'gui' : p.display, use: String(p.use) });
   if (p.components) q.set('components', p.components);
+  if (p.form === '3d') q.set('form', '3d');
   return `/api/item/${encodeURIComponent(p.item ?? '')}/mesh?${q}`;
 }
 
