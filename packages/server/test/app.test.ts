@@ -159,3 +159,21 @@ describe('static viewer wiring', () => {
     expect(unknown.json<{ code: string }>()).toEqual({ code: 'NOT_FOUND', message: 'not found' });
   });
 });
+
+describe('renderer version in cache validation', () => {
+  function appWith(rendererVersion: string | undefined) {
+    const registry = new PackRegistry(fixturePack());
+    return buildApp({ registry, rendererVersion });
+  }
+
+  it('a renderer change changes the ETag, so browsers drop meshes cached by an older renderer', async () => {
+    const before = await appWith('aaa').inject('/api/item/stick/mesh');
+    const sameVersion = await appWith('aaa').inject('/api/item/stick/mesh');
+    const after = await appWith('bbb').inject('/api/item/stick/mesh');
+    expect(sameVersion.headers.etag).toBe(before.headers.etag);
+    expect(after.headers.etag).not.toBe(before.headers.etag);
+    // a browser revalidating its old copy gets the new mesh, not 304
+    const revalidate = await appWith('bbb').inject({ url: '/api/item/stick/mesh', headers: { 'if-none-match': before.headers.etag as string } });
+    expect(revalidate.statusCode).toBe(200);
+  });
+});

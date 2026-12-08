@@ -6,6 +6,8 @@ import { PackRegistry } from './registry';
 import { RemotePackSource } from './remote-pack';
 import { buildApp } from './app';
 import { SkinResolver } from './skins';
+import { rendererVersion } from './version';
+import { fileURLToPath } from 'node:url';
 
 const config = loadConfig();
 if (!existsSync(config.vanillaDir)) {
@@ -45,6 +47,11 @@ const skins = new SkinResolver({
   allowedHosts: (process.env.SKIN_HOSTS ?? '').split(',').map((h) => h.trim()).filter(Boolean),
 });
 
-const app = buildApp({ registry, sources, skins, viewerDir: existsSync(config.viewerDir) ? config.viewerDir : undefined });
+// Mesh caches/ETags are tied to the renderer's code, so a renderer update reaches browsers immediately.
+const version = rendererVersion(
+  [fileURLToPath(new URL('../../core/src', import.meta.url)), fileURLToPath(new URL('.', import.meta.url))],
+  process.env.RENDERER_VERSION,
+);
+const app = buildApp({ registry, sources, skins, rendererVersion: version, viewerDir: existsSync(config.viewerDir) ? config.viewerDir : undefined });
 await app.listen({ port: config.port, host: '0.0.0.0' });
-console.log(`packs: ${registry.ids().join(', ')}${sources.size ? ` (URL-backed: ${[...sources.keys()].join(', ')})` : ''}`);
+console.log(`renderer ${version}; packs: ${registry.ids().join(', ')}${sources.size ? ` (URL-backed: ${[...sources.keys()].join(', ')})` : ''}`);

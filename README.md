@@ -54,6 +54,12 @@ See `packs/README.md`. Select one in an embed with `?pack=<id>`.
 - Raw mesh: `GET /api/player/mesh` with the same params.
 - Not yet: poses, capes, animal armour (see Known limitations).
 
+## Caching
+
+Mesh responses carry an ETag that includes the renderer version (a hash of the core/server source, logged at
+startup as `renderer <version>`). After any renderer update, browsers revalidating older cached meshes get the new
+ones automatically — no hard refresh needed. Set `RENDERER_VERSION=<tag>` to use your own release tag instead.
+
 ## Docker
 
 ```bash

@@ -24,6 +24,8 @@ export interface AppOptions {
   now?: () => number;
   /** Enables /api/player/mesh. */
   skins?: SkinResolver;
+  /** Renderer code version (see version.ts); part of every mesh cache key and ETag. */
+  rendererVersion?: string;
 }
 
 const STATUS: Record<ErrorCode, number> = {
@@ -37,7 +39,7 @@ function first(v: unknown): string | undefined {
 const ITEMS_JSON = /^assets\/([^/]+)\/items\/(.+)\.json$/;
 
 export function buildApp({
-  registry, viewerDir, cacheSize = 500, sources = new Map(), refreshCooldownMs = 10_000, now = Date.now, skins,
+  registry, viewerDir, cacheSize = 500, sources = new Map(), refreshCooldownMs = 10_000, now = Date.now, skins, rendererVersion = '',
 }: AppOptions): FastifyInstance {
   const lastRefresh = new Map<string, number>();
   const app = Fastify({
@@ -77,7 +79,7 @@ export function buildApp({
     const displayParam = first(q.display) ?? '';
     const display: DisplayContext = (DISPLAY_CONTEXTS as readonly string[]).includes(displayParam) ? (displayParam as DisplayContext) : 'gui';
     const use = Math.min(1, Math.max(0, Number(first(q.use)) || 0));
-    const key = canonicalKey({ pack: pack.id, hash: pack.hash, id: withNs(id), components, display, use });
+    const key = canonicalKey({ renderer: rendererVersion, pack: pack.id, hash: pack.hash, id: withNs(id), components, display, use });
 
     let entry = cache.get(key);
     if (!entry) {
@@ -110,7 +112,7 @@ export function buildApp({
       }
     }
     const skin = await skins.resolve(first(q.skin), model);
-    const key = canonicalKey({ kind: 'player', pack: pack.id, hash: pack.hash, skin: skin.sha1, source: skin.source, slim: skin.slim, warning: skin.warning ?? null, slots });
+    const key = canonicalKey({ renderer: rendererVersion, kind: 'player', pack: pack.id, hash: pack.hash, skin: skin.sha1, source: skin.source, slim: skin.slim, warning: skin.warning ?? null, slots });
 
     let entry = cache.get(key);
     if (!entry) {
