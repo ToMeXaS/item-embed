@@ -31,15 +31,15 @@ export function namespaces(ids: string[]): string[] {
   return [...set.filter((n) => n !== 'minecraft').sort(), ...(set.includes('minecraft') ? ['minecraft'] : [])];
 }
 
-/** Every word of the query must appear in the id; namespace and slot narrow further. */
-export function filterItems(ids: string[], f: { query?: string; namespace?: string; slot?: Slot }): string[] {
+/** Every word of the query must appear in the id or its display name; namespace and slot narrow further. */
+export function filterItems(ids: string[], f: { query?: string; namespace?: string; slot?: Slot; names?: Readonly<Record<string, string>> }): string[] {
   const words = (f.query ?? '').toLowerCase().split(/\s+/).filter(Boolean);
   const slotRe = f.slot ? SLOT_MATCH[f.slot] : undefined;
   return order(
     ids.filter((id) => {
       if (f.namespace && ns(id) !== f.namespace) return false;
       if (slotRe && !slotRe.test(baseItem(id))) return false;
-      const hay = id.toLowerCase();
+      const hay = `${id} ${f.names?.[id] ?? ''}`.toLowerCase();
       return words.every((w) => hay.includes(w));
     }),
   );

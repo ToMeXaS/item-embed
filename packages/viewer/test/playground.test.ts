@@ -130,6 +130,12 @@ describe('filterItems / namespaces', () => {
     expect(filterItems(ids, {})).toEqual(['nexo:forest_helmet', 'nexo:sofa', 'minecraft:diamond_sword', 'minecraft:diamond_helmet', 'minecraft:carved_pumpkin', 'minecraft:elytra']);
   });
 
+  it('matches display names too (manifest items)', () => {
+    const names = { 'nexo:forest_hat': 'Woodland Cap' };
+    expect(filterItems([...ids, 'nexo:forest_hat'], { query: 'cap woodland', names })).toEqual(['nexo:forest_hat']);
+    expect(filterItems([...ids, 'nexo:forest_hat'], { query: 'woodland' })).toEqual([]); // without names: the id only
+  });
+
   it('filters by player slot', () => {
     expect(filterItems(ids, { slot: 'helmet' })).toEqual(['nexo:forest_helmet', 'minecraft:diamond_helmet', 'minecraft:carved_pumpkin']);
     expect(filterItems(ids, { slot: 'chestplate' })).toEqual(['minecraft:elytra']);

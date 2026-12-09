@@ -13,6 +13,8 @@ let activeSlot: Slot = 'chestplate';
 let items: string[] = [];
 /** custom_model_data variants by grid key. */
 let variants = new Map<string, Variant>();
+/** Display names of the pack's manifest items (real server items), by id. */
+let names: Record<string, string> = {};
 let namespaceFilter = '';
 let gridLimit = 240;
 
@@ -68,12 +70,14 @@ async function loadItems(pickNew: boolean): Promise<void> {
     const res = await fetch(`/api/items${q.toString() ? `?${q}` : ''}`);
     const body = await res.json();
     variants = new Map();
+    names = {};
     if (!res.ok) {
       items = [];
       setStatus('error', body.message ?? `The server answered ${res.status}`);
     } else {
       const ids = (body.items as string[]).filter((id) => id !== 'minecraft:air'); // nothing to show or wear
       for (const v of (body.variants ?? []) as Variant[]) variants.set(variantKey(v), v);
+      names = (body.names ?? {}) as Record<string, string>;
       items = [...ids, ...variants.keys()];
       const custom = ids.filter((i) => !i.startsWith('minecraft:')).length + variants.size;
       setStatus('ok', custom ? `${items.length} items, ${custom} from this pack` : `${items.length} items`);
@@ -82,6 +86,7 @@ async function loadItems(pickNew: boolean): Promise<void> {
   } catch {
     items = [];
     variants = new Map();
+    names = {};
     setStatus('error', "Couldn't reach the server. Check your connection and try again.");
   }
   namespaceFilter = '';
@@ -114,6 +119,7 @@ function renderChips() {
 
 function renderGrid() {
   const matches = filterItems(items, {
+    names,
     query: ($('search') as HTMLInputElement).value,
     namespace: namespaceFilter || undefined,
     slot: state.view === 'player' ? activeSlot : undefined,
@@ -127,7 +133,7 @@ function renderGrid() {
       b.type = 'button';
       b.setAttribute('role', 'option');
       b.setAttribute('aria-selected', String(id === selected));
-      b.title = variant ? `${variant.label} (custom_model_data)` : id.replace(/^minecraft:/, '');
+      b.title = variant ? `${variant.label} (custom_model_data)` : names[id] ? `${names[id]} (${id})` : id.replace(/^minecraft:/, '');
       b.dataset.id = id;
       const img = document.createElement('img');
       img.loading = 'lazy';
@@ -196,7 +202,8 @@ function renderTarget() {
   const t = target();
   $('picker-title').textContent = state.view === 'item' ? 'Item' : `${SLOT_LABELS[activeSlot]} slot`;
   const variant = variants.get(entryOf(t));
-  $('picked-id').textContent = variant ? variant.label : t.item || 'Empty: pick an item below';
+  const named = names[t.item.includes(':') ? t.item : `minecraft:${t.item}`];
+  $('picked-id').textContent = variant ? variant.label : named ? `${named} · ${t.item}` : t.item || 'Empty: pick an item below';
   const icon = $<HTMLImageElement>('picked-icon');
   if (t.item) icon.src = iconUrl(t.item, variant?.components);
   else icon.removeAttribute('src');

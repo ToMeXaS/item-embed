@@ -41,6 +41,19 @@ pnpm e2e                # browser smoke test
 
 See `packs/README.md`. Select one in an embed with `?pack=<id>`.
 
+Each entry in `packs/packs.json` is one of:
+
+- `{ "id": "local", "path": "packs/my-pack.zip" }`: a local zip or folder. It reloads by itself when the file
+  changes, e.g. Nexo's `plugins/Nexo/pack/pack.zip`; set `"watch": false` to opt out.
+- `{ "id": "nexo", "url": "http://127.0.0.1:8082/" }`: kept in sync with a URL.
+- `{ "id": "srv", "upload": { "tokenEnv": "SRV_UPLOAD_TOKEN" } }`: uploaded through the API with that token.
+  - Use `PUT /api/packs/srv` with a zip, or multipart `pack` + `manifest`.
+  - Use `PUT /api/packs/srv/manifest` for the manifest alone.
+  - Uploads are stored in `DATA_DIR` (default `.data/`).
+
+An item manifest (`{ "version": 1, "items": [{ "id", "name", "base", "components", "hidden" }] }`) gives custom
+items real ids and names: `item=nexo:forest_hat` works in embeds and the item list shows display names.
+
 ## Player view (worn armour)
 
 ```html

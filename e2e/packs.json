@@ -1,6 +1,7 @@
 {
   "packs": [
     { "id": "fixtures", "path": "fixtures/render-pack" },
-    { "id": "nexo", "url": "http://127.0.0.1:8082/", "parent": "vanilla", "refreshSeconds": 60 }
+    { "id": "nexo", "url": "http://127.0.0.1:8082/", "parent": "vanilla", "refreshSeconds": 60 },
+    { "id": "uploads", "upload": { "tokenEnv": "E2E_UPLOAD_TOKEN" } }
   ]
 }

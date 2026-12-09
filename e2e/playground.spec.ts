@@ -144,3 +144,27 @@ test('rotate and copy are icon buttons on the preview itself', async ({ page }) 
   await expect(page.locator('#snippet')).toContainText('auto_rotate=0');
   await expect(page.locator('#copy')).toHaveAttribute('aria-label', 'Copy embed code');
 });
+
+test('an uploaded pack with an item manifest shows real names and embeds the real item id', async ({ page, request }) => {
+  const { zipSync, strToU8 } = await import('fflate');
+  const json = (v: unknown) => strToU8(JSON.stringify(v));
+  const zip = zipSync({
+    'pack.mcmeta': json({ pack: { pack_format: 60, description: 'e2e upload' } }),
+    'assets/test/items/gem.json': json({ model: { type: 'minecraft:model', model: 'minecraft:item/diamond' } }),
+  });
+  const manifest = { version: 1, items: [{ id: 'test:shiny', name: 'Shiny Gem', base: 'test:gem', components: '{enchantment_glint_override:true}' }] };
+  const auth = { authorization: 'Bearer e2e-upload-token' };
+  expect((await request.put('/api/packs/uploads', { data: Buffer.from(zip), headers: { ...auth, 'content-type': 'application/zip' } })).status()).toBe(200);
+  expect((await request.put('/api/packs/uploads/manifest', { data: manifest, headers: auth })).status()).toBe(200);
+
+  await page.goto('/api');
+  await page.selectOption('#pack-select', 'uploads');
+  const slot = page.locator('#grid button[data-id="test:shiny"]');
+  await expect(slot).toHaveAttribute('title', /Shiny Gem/);
+  await page.fill('#search', 'shiny gem');
+  await slot.click();
+  await expect(page.locator('#picked-id')).toContainText('Shiny Gem');
+  await expect(page.locator('#snippet')).toContainText('item=test%3Ashiny');
+  await expect(page.locator('#snippet')).not.toContainText('components=');
+  await expect(page.locator('#log')).toContainText('"item":"test:shiny"', { timeout: 30_000 });
+});

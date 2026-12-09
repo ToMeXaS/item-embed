@@ -212,6 +212,18 @@
         <p>Use any public resource pack by its URL, no account needed: <code>pack=https://your-server.net/pack.zip</code>. It's the same URL your players download, for example Nexo's self-host. Add <code>pack_sha1</code> to pin an exact version. Packs are cached only while they're in use and checked for changes every few minutes.</p>
         <p>Packs the operator registered on this server are selected by id, for example <code>pack=nexo</code>. The list is at <code>GET /api/packs</code>.</p>
         <p>Errors: <code>BAD_PACK_URL</code> (the URL must be https on a public host), <code>PACK_FETCH_FAILED</code>, <code>PACK_SHA1_MISMATCH</code>, <code>RATE_LIMITED</code>.</p>
+        <h3>Uploading your own pack</h3>
+        <p>On your own server, a pack declared with <code>"upload": { "tokenEnv": "MY_TOKEN" }</code> in <code>packs/packs.json</code> accepts uploads authorized by the token in that environment variable:</p>
+        <pre><code>curl -X PUT https://your-api/api/packs/nexo \
+  -H "Authorization: Bearer $MY_TOKEN" \
+  -F pack=@pack.zip -F manifest=@manifest.json</code></pre>
+        <p>A plain <code>application/zip</code> body works too, and <code>PUT /api/packs/&lt;id&gt;/manifest</code> updates only the item manifest. Uploads are validated before the live pack is replaced and are kept across restarts (<code>DATA_DIR</code>). Errors: <code>UNAUTHORIZED</code>, <code>FORBIDDEN</code>, <code>PACK_TOO_LARGE</code>, <code>BAD_PACK</code>, <code>BAD_MANIFEST</code>, <code>RATE_LIMITED</code>. Packs registered by local <code>path</code> reload by themselves when the file changes (opt out with <code>"watch": false</code>).</p>
+        <h3>Item manifest</h3>
+        <p>A manifest gives a pack's custom items their real ids and names, so <code>item=nexo:forest_hat</code> works in embeds and the item list shows <em>Forest Hat</em> instead of <code>feather #3</code>:</p>
+        <pre><code>{ "version": 1, "items": [
+  { "id": "nexo:forest_hat", "name": "Forest Hat", "base": "minecraft:feather",
+    "components": "{custom_model_data:{floats:[3.0f]}}", "hidden": false } ] }</code></pre>
+        <p>A manifest item renders as its <code>base</code> item with its <code>components</code> (yours are merged on top) and is reported under its own id. <code>hidden</code> keeps GUI icons and the like out of the list.</p>
       </section>
 
       <section id="player">
