@@ -1,4 +1,4 @@
-# Minecraft item renderer
+# ItemEmbed
 
 Embeddable 3D viewer and API for Minecraft 26.3 items (the version is set in `minecraft-version.json`).
 
