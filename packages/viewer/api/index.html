@@ -210,7 +210,7 @@
       <section id="packs">
         <h2>Packs</h2>
         <p>Use any public resource pack by its URL, no account needed: <code>pack=https://your-server.net/pack.zip</code>. It's the same URL your players download, for example Nexo's self-host. Add <code>pack_sha1</code> to pin an exact version. Packs are cached only while they're in use and checked for changes every few minutes.</p>
-        <p>Packs the operator registered on this server are selected by id, for example <code>pack=nexo</code>. The list is at <code>GET /api/packs</code>.</p>
+        <p>Packs the operator registered on this server are selected by id, for example <code>pack=nexo-live</code>. The list is at <code>GET /api/packs</code>.</p>
         <p>Errors: <code>BAD_PACK_URL</code> (the URL must be https on a public host), <code>PACK_FETCH_FAILED</code>, <code>PACK_SHA1_MISMATCH</code>, <code>RATE_LIMITED</code>.</p>
         <h3>Uploading your own pack</h3>
         <p>On your own server, a pack declared with <code>"upload": { "tokenEnv": "MY_TOKEN" }</code> in <code>packs/packs.json</code> accepts uploads authorized by the token in that environment variable:</p>
