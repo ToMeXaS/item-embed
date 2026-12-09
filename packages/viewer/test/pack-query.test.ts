@@ -5,23 +5,19 @@ const packs = ['vanilla', 'nexo-live'];
 
 describe('packFromQuery', () => {
   it('picks a registered pack by id', () => {
-    expect(packFromQuery('?pack=nexo-live', packs)).toEqual({ mode: 'registered', id: 'nexo-live' });
+    expect(packFromQuery('?pack=nexo-live', packs)).toEqual({ id: 'nexo-live' });
   });
 
-  it('takes a pack URL', () => {
-    expect(packFromQuery('?pack=https%3A%2F%2Fexample.com%2Fpack.zip', packs)).toEqual({ mode: 'url', url: 'https://example.com/pack.zip' });
-  });
-
-  it('is undefined without a pack and explains an unknown one', () => {
+  it('is undefined without a pack and explains an unknown one (pack URLs included)', () => {
     expect(packFromQuery('', packs)).toBeUndefined();
     expect(packFromQuery('?pack=nexo', packs)).toEqual({ error: expect.stringContaining('no pack "nexo"') });
+    expect(packFromQuery('?pack=https%3A%2F%2Fexample.com%2Fpack.zip', packs)).toEqual({ error: expect.stringContaining('no pack') });
   });
 });
 
 describe('queryWithPack', () => {
   it('sets the pack, keeping other parameters, and leaves vanilla out', () => {
-    expect(queryWithPack('?x=1', { mode: 'registered', id: 'nexo-live' })).toBe('?x=1&pack=nexo-live');
-    expect(queryWithPack('?pack=nexo-live', { mode: 'registered', id: 'vanilla' })).toBe('');
-    expect(queryWithPack('', { mode: 'url', url: 'https://example.com/p.zip' })).toBe('?pack=https%3A%2F%2Fexample.com%2Fp.zip');
+    expect(queryWithPack('?x=1', 'nexo-live')).toBe('?x=1&pack=nexo-live');
+    expect(queryWithPack('?pack=nexo-live', 'vanilla')).toBe('');
   });
 });

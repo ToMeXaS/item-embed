@@ -11,7 +11,8 @@ export interface Target {
   advanced: string | null;
 }
 
-export type PackSource = { mode: 'registered'; id: string } | { mode: 'url'; url: string; sha1: string };
+/** A pack registered on the server (vanilla, or one the ItemEmbed plugin uploads). */
+export type PackSource = { mode: 'registered'; id: string };
 export type Backdrop = 'transparent' | 'sky' | 'dark' | 'light';
 
 export interface PlaygroundState {
@@ -48,15 +49,10 @@ export function initialState(): PlaygroundState {
 
 export const componentsOf = (t: Target) => t.advanced ?? buildComponents(t.options);
 
-/** `pack` (+ `pack_sha1`) for API and embed URLs; empty for the default vanilla pack. */
+/** `pack` for API and embed URLs; empty for the default vanilla pack. */
 export function packQuery(s: PlaygroundState): URLSearchParams {
   const q = new URLSearchParams();
-  if (s.pack.mode === 'registered') {
-    if (s.pack.id !== 'vanilla') q.set('pack', s.pack.id);
-  } else if (s.pack.url.trim()) {
-    q.set('pack', s.pack.url.trim());
-    if (s.pack.sha1.trim()) q.set('pack_sha1', s.pack.sha1.trim().toLowerCase());
-  }
+  if (s.pack.id !== 'vanilla') q.set('pack', s.pack.id);
   return q;
 }
 

@@ -9,28 +9,16 @@ import {
 import type { PackRegistry } from './registry';
 import { BadSkinError, type SkinResolver } from './skins';
 import { toPlayerWire, toWire } from './wire';
-import { PackUrlError } from './url-guard';
-import type { UrlPackCache } from './url-packs';
 import { registerUploadRoutes, type UploadOptions } from './uploads';
-
-/** A pack that can be re-fetched on demand (see RemotePackSource). */
-export interface Refreshable { refresh(): Promise<{ changed: boolean; sha1: string }> }
 
 export interface AppOptions {
   registry: PackRegistry;
   viewerDir?: string;
   cacheSize?: number;
-  /** URL-backed packs by id. */
-  sources?: ReadonlyMap<string, Refreshable>;
-  /** Minimum time between manual refreshes of one pack. */
-  refreshCooldownMs?: number;
-  now?: () => number;
   /** Enables /api/player/mesh. */
   skins?: SkinResolver;
   /** Renderer code version (see version.ts); part of every mesh cache key and ETag. */
   rendererVersion?: string;
-  /** Enables anonymous URL-addressed packs (pack=https://…). */
-  urlPacks?: UrlPackCache;
   /** Enables PUT /api/packs/:id and /api/packs/:id/manifest for uploadable packs. */
   uploads?: UploadOptions;
 }
@@ -60,9 +48,8 @@ function first(v: unknown): string | undefined {
 }
 
 export function buildApp({
-  registry, viewerDir, cacheSize = 500, sources = new Map(), refreshCooldownMs = 10_000, now = Date.now, skins, rendererVersion = '', urlPacks, uploads,
+  registry, viewerDir, cacheSize = 500, skins, rendererVersion = '', uploads,
 }: AppOptions): FastifyInstance {
-  const lastRefresh = new Map<string, number>();
   const app = Fastify({
     logger: process.env.NODE_ENV !== 'test' && !process.env.VITEST,
     // Errors raised before routing (e.g. malformed URL) bypass setErrorHandler.
@@ -74,7 +61,6 @@ export function buildApp({
   const icons = new LRUCache<string, { etag: string; png: Buffer }>({ max: cacheSize * 4 });
 
   app.setErrorHandler((err: Error, _req, reply) => {
-    if (err instanceof PackUrlError) return reply.status(err.status).send({ code: err.code, message: err.message });
     if (err instanceof BadSkinError) return reply.status(400).send({ code: 'BAD_SKIN', message: err.message });
     if (err instanceof RenderError) {
       if (err.code === 'INTERNAL') app.log.error(err);
@@ -98,15 +84,9 @@ export function buildApp({
     return m ? { ...m, as: withNs(id) } : { item: id, components };
   }
 
-  /** pack=<registered id> or pack=https://… (anonymous, URL-addressed; optional pack_sha1 pins a version). */
-  async function resolvePack(q: Record<string, unknown>, client: string): Promise<{ pack: Pack }> {
-    const param = first(q.pack) ?? 'vanilla';
-    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(param)) {
-      return { pack: registry.get(param) };
-    }
-    if (!urlPacks) throw new PackUrlError('BAD_PACK_URL', 'URL packs are disabled on this server');
-    const sha1 = first(q.pack_sha1);
-    return { pack: await urlPacks.get(param, { sha1, client }) };
+  /** pack=<registered id> (vanilla by default). */
+  function resolvePack(q: Record<string, unknown>): { pack: Pack } {
+    return { pack: registry.get(first(q.pack) ?? 'vanilla') };
   }
 
   app.setNotFoundHandler((_req, reply) => reply.status(404).send({ code: 'NOT_FOUND', message: 'not found' }));
@@ -119,7 +99,7 @@ export function buildApp({
   app.get('/api/item/:id/info', async (req, reply) => {
     const { id } = req.params as { id: string };
     const q = req.query as Record<string, unknown>;
-    const { pack } = await resolvePack(q, req.ip);
+    const { pack } = resolvePack(q);
     const components = parseComponents(first(q.components));
     const target = resolveRequest(pack, id, components);
     evaluateItem(pack, target.item, { components: target.components, display: 'gui', use: 0 }); // throws UNKNOWN_ITEM
@@ -132,7 +112,7 @@ export function buildApp({
     const q = req.query as Record<string, unknown>;
     const form = parseForm(q);
     if (!form) return reply.status(400).send(BAD_FORM);
-    const { pack } = await resolvePack(q, req.ip);
+    const { pack } = resolvePack(q);
     const components = parseComponents(first(q.components));
     const displayParam = first(q.display) ?? '';
     const display: DisplayContext = (DISPLAY_CONTEXTS as readonly string[]).includes(displayParam) ? (displayParam as DisplayContext) : 'gui';
@@ -163,7 +143,7 @@ export function buildApp({
     const size = sizeParam === undefined ? 64 : Math.min(256, Math.max(16, Number(sizeParam)));
     const form = parseForm(q);
     if (!form) return reply.status(400).send(BAD_FORM);
-    const { pack } = await resolvePack(q, req.ip);
+    const { pack } = resolvePack(q);
     const components = parseComponents(first(q.components));
     const key = canonicalKey({ renderer: rendererVersion, kind: 'icon', pack: pack.id, hash: pack.hash, id: withNs(id), components, size, ...formKey(form) });
     let entry = icons.get(key);
@@ -180,7 +160,7 @@ export function buildApp({
   app.get('/api/player/mesh', async (req, reply) => {
     if (!skins) return reply.status(503).send({ code: 'UNAVAILABLE', message: 'player rendering is not configured' });
     const q = req.query as Record<string, unknown>;
-    const { pack } = await resolvePack(q, req.ip);
+    const { pack } = resolvePack(q);
     const modelParam = first(q.model);
     const model = modelParam === 'classic' || modelParam === 'slim' ? modelParam : 'auto';
     const slots: Partial<Record<PlayerSlot, SlotItem>> = {};
@@ -211,30 +191,10 @@ export function buildApp({
 
   app.get('/api/packs', async () => ({ packs: registry.ids() }));
 
-  app.post('/api/packs/:id/refresh', async (req, reply) => {
-    const { id } = req.params as { id: string };
-    registry.get(id); // 404 for unknown packs
-    const source = sources.get(id);
-    if (!source) return reply.status(400).send({ code: 'BAD_REQUEST', message: `pack "${id}" is not URL-backed` });
-    const wait = (lastRefresh.get(id) ?? -Infinity) + refreshCooldownMs - now();
-    if (wait > 0) {
-      return reply
-        .status(429)
-        .header('retry-after', String(Math.ceil(wait / 1000)))
-        .send({ code: 'RATE_LIMITED', message: `pack "${id}" was refreshed recently; retry later` });
-    }
-    lastRefresh.set(id, now());
-    try {
-      const { changed, sha1 } = await source.refresh();
-      return { pack: id, changed, sha1, hash: registry.get(id).hash };
-    } catch (e) {
-      return reply.status(502).send({ code: 'UPSTREAM_ERROR', message: (e as Error).message });
-    }
-  });
 
   app.get('/api/items', async (req) => {
     const q = req.query as Record<string, unknown>;
-    const { pack } = await resolvePack(q, req.ip);
+    const { pack } = resolvePack(q);
     // items: definitions (older-path duplicates hidden); variants: models only reachable via custom_model_data
     // manifest items (real ids, names) lead for registered packs that have one
     const manifest = registry.ids().includes(pack.id) ? registry.manifest(pack.id) : undefined;

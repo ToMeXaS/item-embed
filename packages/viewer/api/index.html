@@ -36,23 +36,9 @@
 
       <fieldset class="group">
         <legend>Resource pack</legend>
-        <div class="segmented small" aria-label="Where the pack comes from">
-          <button type="button" data-pack-mode="registered" aria-pressed="true">On this server</button>
-          <button type="button" data-pack-mode="url" aria-pressed="false">From a URL</button>
-        </div>
         <div id="pack-registered">
           <select id="pack-select" aria-label="Pack"><option value="vanilla">vanilla</option></select>
         </div>
-        <form id="pack-url" class="stack" hidden>
-          <div class="row">
-            <input id="pack-url-input" type="url" inputmode="url" placeholder="https://your-server.net/pack.zip" aria-label="Pack URL" spellcheck="false" />
-            <button id="pack-load" class="primary" type="submit">Load</button>
-          </div>
-          <details class="inline">
-            <summary>Pin an exact version</summary>
-            <input id="pack-sha1" placeholder="SHA-1 of the zip, from your server.properties" aria-label="Pack SHA-1" spellcheck="false" />
-          </details>
-        </form>
         <p id="pack-status" class="status" role="status" aria-live="polite"></p>
       </fieldset>
 
@@ -194,7 +180,7 @@
           <tbody>
             <tr><td><code>item</code></td><td>Item id, namespace optional: <code>diamond_sword</code>, <code>nexo:sofa</code></td><td>required</td></tr>
             <tr><td><code>components</code></td><td>URL-encoded SNBT or JSON. Used: <code>dyed_color</code>, <code>custom_model_data</code>, <code>item_model</code>, <code>trim</code>, <code>damage</code>, <code>max_damage</code>, <code>potion_contents</code>, <code>charged_projectiles</code>, <code>enchantments</code>, <code>enchantment_glint_override</code>. Max 8192 characters.</td><td>none</td></tr>
-            <tr><td><code>pack</code></td><td>A pack id registered on the server, or a pack URL (see Packs)</td><td><code>vanilla</code></td></tr>
+            <tr><td><code>pack</code></td><td>A pack id registered on the server (see Packs)</td><td><code>vanilla</code></td></tr>
             <tr><td><code>display</code></td><td><code>gui</code>, <code>ground</code>, <code>fixed</code>, <code>head</code>, <code>thirdperson_righthand</code>, <code>firstperson_righthand</code>, <code>none</code></td><td><code>gui</code></td></tr>
             <tr><td><code>form</code></td><td><code>2d</code> (the item as in the inventory) or <code>3d</code>: armour and elytra as their worn pieces. Items without a 3D form ignore it with a <code>NO_3D_FORM</code> warning.</td><td><code>2d</code></td></tr>
             <tr><td><code>auto_rotate</code></td><td><code>0</code> off, <code>1</code> on, or a speed</td><td><code>1</code></td></tr>
@@ -209,9 +195,7 @@
 
       <section id="packs">
         <h2>Packs</h2>
-        <p>Use any public resource pack by its URL, no account needed: <code>pack=https://your-server.net/pack.zip</code>. It's the same URL your players download, for example Nexo's self-host. Add <code>pack_sha1</code> to pin an exact version. Packs are cached only while they're in use and checked for changes every few minutes.</p>
-        <p>Packs the operator registered on this server are selected by id, for example <code>pack=nexo-live</code>. The list is at <code>GET /api/packs</code>.</p>
-        <p>Errors: <code>BAD_PACK_URL</code> (the URL must be https on a public host), <code>PACK_FETCH_FAILED</code>, <code>PACK_SHA1_MISMATCH</code>, <code>RATE_LIMITED</code>.</p>
+        <p>Vanilla items render out of the box. Custom items come from your Minecraft server: the ItemEmbed plugin uploads Nexo's pack and its items whenever Nexo regenerates the pack (and on <code>/itemembed sync</code>). Select a pack by id, for example <code>pack=nexo-live</code>; the list is at <code>GET /api/packs</code>. An unknown id answers <code>PACK_NOT_FOUND</code>.</p>
         <h3>Uploading your own pack</h3>
         <p>On your own server, a pack declared with <code>"upload": { "tokenEnv": "MY_TOKEN" }</code> in <code>packs/packs.json</code> accepts uploads authorized by the token in that environment variable:</p>
         <pre><code>curl -X PUT https://your-api/api/packs/nexo \
@@ -261,7 +245,7 @@
           <tbody>
             <tr><td><code>{ type: 'mcr:ready' }</code></td><td>The embed is listening.</td></tr>
             <tr><td><code>{ type: 'mcr:loaded', item, resolvedModels, warnings }</code></td><td>An item or player finished loading.</td></tr>
-            <tr><td><code>{ type: 'mcr:error', code, message }</code></td><td>Loading failed, for example <code>UNKNOWN_ITEM</code> or <code>BAD_PACK_URL</code>.</td></tr>
+            <tr><td><code>{ type: 'mcr:error', code, message }</code></td><td>Loading failed, for example <code>UNKNOWN_ITEM</code> or <code>PACK_NOT_FOUND</code>.</td></tr>
             <tr><td><code>{ type: 'mcr:screenshot', id, dataUrl }</code></td><td>Reply to <code>mcr:screenshot</code>.</td></tr>
           </tbody>
         </table>

@@ -17,7 +17,7 @@ export interface ItemMeshJson {
 
 /** Error body of every API route: render error codes plus the HTTP-level codes the server sends. */
 export interface ApiError {
-  code: ErrorCode | 'BAD_SKIN' | 'BAD_REQUEST' | 'NOT_FOUND' | 'RATE_LIMITED' | 'UPSTREAM_ERROR' | 'UNAVAILABLE';
+  code: ErrorCode | 'BAD_SKIN' | 'BAD_REQUEST' | 'NOT_FOUND' | 'RATE_LIMITED' | 'UNAVAILABLE';
   message: string;
 }
 

@@ -5,29 +5,20 @@ import { parsePackConfigs } from '../src/config';
 const base = resolve('/srv/packs');
 
 describe('parsePackConfigs', () => {
-  it('resolves local paths and accepts URL sources with a refresh interval', () => {
-    expect(parsePackConfigs({ packs: [
-      { id: 'local', path: 'local.zip' },
-      { id: 'nexo', url: 'http://127.0.0.1:8082/', parent: 'vanilla', refreshSeconds: 30 },
-    ] }, base)).toEqual([
-      { id: 'local', path: resolve(base, 'local.zip') },
-      { id: 'nexo', url: 'http://127.0.0.1:8082/', parent: 'vanilla', refreshSeconds: 30 },
+  it('resolves local paths', () => {
+    expect(parsePackConfigs({ packs: [{ id: 'local', path: 'local.zip', parent: 'vanilla' }] }, base)).toEqual([
+      { id: 'local', path: resolve(base, 'local.zip'), parent: 'vanilla' },
     ]);
   });
 
-  it('rejects entries with both or neither of path/url, bad URLs, bad ids and bad intervals', () => {
-    const bad = [
-      { id: 'a', path: 'a.zip', url: 'http://x/' },
-      { id: 'a' },
-      { id: 'a', url: 'ftp://x/pack.zip' },
-      { id: 'a', url: 'not a url' },
-      { id: 'Bad Id!', path: 'a.zip' },
-      { id: 'a', url: 'http://x/', refreshSeconds: 1 },
-    ];
-    for (const entry of bad) expect(() => parsePackConfigs({ packs: [entry] }, base), JSON.stringify(entry)).toThrow(/packs\.json/);
+  it('rejects URL packs (the ItemEmbed plugin uploads instead), entries without a source and bad ids', () => {
+    expect(() => parsePackConfigs({ packs: [{ id: 'nexo', url: 'http://127.0.0.1:8082/' }] }, base)).toThrow(/ItemEmbed plugin/);
+    for (const entry of [{ id: 'a' }, { id: 'Bad Id!', path: 'a.zip' }]) {
+      expect(() => parsePackConfigs({ packs: [entry] }, base), JSON.stringify(entry)).toThrow(/packs\.json/);
+    }
   });
 
-  it('accepts uploadable packs (a token env var, no path or url) and a watch switch for path packs', () => {
+  it('accepts uploadable packs (a token env var, no path) and a watch switch for path packs', () => {
     const [up, watched] = parsePackConfigs({ packs: [{ id: 'nexo', upload: { tokenEnv: 'NEXO_UPLOAD_TOKEN' } }, { id: 'local', path: 'p.zip', watch: false }] }, base);
     expect(up).toEqual({ id: 'nexo', upload: { tokenEnv: 'NEXO_UPLOAD_TOKEN' } });
     expect(watched.watch).toBe(false);

@@ -62,49 +62,24 @@ describe('GET /api/item/:id/mesh', () => {
   });
 });
 
-describe('POST /api/packs/:id/refresh', () => {
-  function appWithSource(refresh: () => Promise<{ changed: boolean; sha1: string }>) {
-    let now = 1_000_000;
+describe('packs', () => {
+  function appWithPacks() {
     const registry = new PackRegistry(fixturePack());
     registry.add(fixturePack('nexo', 'custom_stick'));
     registry.add(fixturePack('static', 'other'));
-    const app = buildApp({ registry, sources: new Map([['nexo', { refresh }]]), refreshCooldownMs: 10_000, now: () => now });
-    return { app, advance: (ms: number) => (now += ms) };
+    return { app: buildApp({ registry }) };
   }
 
-  it('re-fetches a URL-backed pack and reports whether it changed', async () => {
-    const { app } = appWithSource(async () => ({ changed: true, sha1: 'a'.repeat(40) }));
-    const res = await app.inject({ method: 'POST', url: '/api/packs/nexo/refresh' });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ pack: 'nexo', changed: true, sha1: 'a'.repeat(40), hash: 'nexo-hash+vanilla-hash' });
-  });
-
-  it('rate-limits refreshes per pack with Retry-After', async () => {
-    const { app, advance } = appWithSource(async () => ({ changed: false, sha1: 'b'.repeat(40) }));
-    expect((await app.inject({ method: 'POST', url: '/api/packs/nexo/refresh' })).statusCode).toBe(200);
-    const limited = await app.inject({ method: 'POST', url: '/api/packs/nexo/refresh' });
-    expect(limited.statusCode).toBe(429);
-    expect(limited.json<ApiError>().code).toBe('RATE_LIMITED');
-    expect(limited.headers['retry-after']).toBe('10');
-    advance(10_000);
-    expect((await app.inject({ method: 'POST', url: '/api/packs/nexo/refresh' })).statusCode).toBe(200);
-  });
-
-  it('maps upstream failures to 502 and unknown/static packs to 404/400', async () => {
-    const { app } = appWithSource(async () => {
-      throw new Error('GET http://127.0.0.1:8082/ → HTTP 503');
-    });
-    const failed = await app.inject({ method: 'POST', url: '/api/packs/nexo/refresh' });
-    expect(failed.statusCode).toBe(502);
-    expect(failed.json<ApiError>()).toEqual({ code: 'UPSTREAM_ERROR', message: 'GET http://127.0.0.1:8082/ → HTTP 503' });
-    expect((await app.inject({ method: 'POST', url: '/api/packs/ghost/refresh' })).statusCode).toBe(404);
-    const noSource = await app.inject({ method: 'POST', url: '/api/packs/static/refresh' });
-    expect(noSource.statusCode).toBe(400);
-    expect(noSource.json<ApiError>().code).toBe('BAD_REQUEST');
+  it('selects registered packs only: pack URLs and the old refresh endpoint are gone', async () => {
+    const { app } = appWithPacks();
+    const byUrl = await app.inject('/api/item/stick/mesh?pack=' + encodeURIComponent('https://example.com/pack.zip'));
+    expect(byUrl.statusCode).toBe(404);
+    expect(byUrl.json<ApiError>().code).toBe('PACK_NOT_FOUND');
+    expect((await app.inject({ method: 'POST', url: '/api/packs/nexo/refresh' })).statusCode).toBe(404);
   });
 
   it('every pack is served with revalidating cache headers (ETags change with the pack and the renderer)', async () => {
-    const { app } = appWithSource(async () => ({ changed: false, sha1: 'c'.repeat(40) }));
+    const { app } = appWithPacks();
     expect((await app.inject('/api/item/stick/mesh?pack=nexo')).headers['cache-control']).toBe('public, no-cache');
     expect((await app.inject('/api/item/stick/mesh?pack=static')).headers['cache-control']).toBe('public, no-cache');
   });

@@ -42,16 +42,6 @@ test('item options are written as components', async ({ page }) => {
   await expect(page.locator('#advanced-text')).toHaveValue('{enchantment_glint_override:true}');
 });
 
-test('a pack URL that is not allowed explains why', async ({ page }) => {
-  await page.goto('/api');
-  await page.locator('#grid button').first().waitFor();
-  await page.locator('[data-pack-mode="url"]').click();
-  await page.fill('#pack-url-input', 'http://example.com/pack.zip');
-  await page.locator('#pack-load').click();
-  await expect(page.locator('#pack-status')).toHaveAttribute('data-state', 'error');
-  await expect(page.locator('#pack-status')).toContainText('must use https');
-});
-
 test('in dark mode the embed stays transparent over the page', async ({ browser }) => {
   const context = await browser.newContext({ colorScheme: 'dark' });
   const page = await context.newPage();

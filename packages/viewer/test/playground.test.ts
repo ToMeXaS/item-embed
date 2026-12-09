@@ -85,13 +85,11 @@ describe('embedUrl / packQuery', () => {
     expect(componentsOf(s.item)).toBe('{damage:3}');
   });
 
-  it('registered and URL packs (with an optional sha1 pin)', () => {
-    expect(packQuery({ ...base, pack: { mode: 'registered', id: 'nexo' } }).toString()).toBe('pack=nexo');
+  it('registered packs (vanilla is the default and left out)', () => {
+    const live = { ...base, pack: { mode: 'registered' as const, id: 'nexo-live' } };
+    expect(packQuery(live).toString()).toBe('pack=nexo-live');
     expect(packQuery(base).toString()).toBe('');
-    const url = { ...base, pack: { mode: 'url' as const, url: 'https://acme.net/p.zip', sha1: '' } };
-    expect(packQuery(url).toString()).toBe('pack=https%3A%2F%2Facme.net%2Fp.zip');
-    expect(packQuery({ ...url, pack: { ...url.pack, sha1: 'a'.repeat(40) } }).get('pack_sha1')).toBe('a'.repeat(40));
-    expect(embedUrl('https://x.test', url)).toBe('https://x.test/embed/?pack=https%3A%2F%2Facme.net%2Fp.zip&item=diamond_sword');
+    expect(embedUrl('https://x.test', live)).toBe('https://x.test/embed/?pack=nexo-live&item=diamond_sword');
   });
 
   it('player view: skin, model and filled slots with their components', () => {

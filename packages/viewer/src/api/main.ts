@@ -385,46 +385,13 @@ $('model').addEventListener('input', () => {
 });
 
 // ---------- pack source ----------
-/** Shows the registered-pack picker or the pack URL form. */
-function showPackMode(mode: 'registered' | 'url') {
-  document.querySelectorAll('[data-pack-mode]').forEach((x) => x.setAttribute('aria-pressed', String((x as HTMLElement).dataset.packMode === mode)));
-  $('pack-registered').hidden = mode !== 'registered';
-  $('pack-url').hidden = mode !== 'url';
-}
-
 /** Keeps `?pack=` in the address bar in step with the chosen pack, so the page can be linked to. */
 function rememberPack() {
-  const choice = state.pack.mode === 'url' ? { mode: 'url' as const, url: state.pack.url } : { mode: 'registered' as const, id: state.pack.id };
-  history.replaceState(null, '', `${location.pathname}${queryWithPack(location.search, choice)}${location.hash}`);
+  history.replaceState(null, '', `${location.pathname}${queryWithPack(location.search, state.pack.id)}${location.hash}`);
 }
 
-document.querySelectorAll<HTMLButtonElement>('[data-pack-mode]').forEach((b) =>
-  b.addEventListener('click', () => {
-    const mode = b.dataset.packMode as 'registered' | 'url';
-    showPackMode(mode);
-    if (mode === 'registered') {
-      state.pack = { mode, id: $<HTMLSelectElement>('pack-select').value };
-      rememberPack();
-      void loadItems(true);
-    } else {
-      $<HTMLInputElement>('pack-url-input').focus();
-      setStatus('', 'Paste the URL your players download the pack from, then load it.');
-    }
-  }),
-);
 $('pack-select').addEventListener('input', () => {
   state.pack = { mode: 'registered', id: $<HTMLSelectElement>('pack-select').value };
-  rememberPack();
-  void loadItems(true);
-});
-$('pack-url').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const url = $<HTMLInputElement>('pack-url-input').value.trim();
-  if (!url) {
-    setStatus('error', 'Enter the pack URL first.');
-    return;
-  }
-  state.pack = { mode: 'url', url, sha1: $<HTMLInputElement>('pack-sha1').value };
   rememberPack();
   void loadItems(true);
 });
@@ -563,19 +530,13 @@ async function init() {
   } catch {
     // keep the static "vanilla" option
   }
-  // a link may name the pack: ?pack=nexo-live or ?pack=https://…/pack.zip
+  // a link may name the pack: ?pack=nexo-live
   const asked = packFromQuery(location.search, packs);
-  let unknownPack: string | undefined;
-  if (asked && 'error' in asked) unknownPack = asked.error;
-  else if (asked?.mode === 'registered') {
+  if (asked && 'id' in asked) {
     $<HTMLSelectElement>('pack-select').value = asked.id;
     state.pack = { mode: 'registered', id: asked.id };
-  } else if (asked?.mode === 'url') {
-    showPackMode('url');
-    $<HTMLInputElement>('pack-url-input').value = asked.url;
-    state.pack = { mode: 'url', url: asked.url, sha1: '' };
   }
-  await loadItems(asked !== undefined && !('error' in asked));
-  if (unknownPack) setStatus('error', unknownPack);
+  await loadItems(asked !== undefined && 'id' in asked);
+  if (asked && 'error' in asked) setStatus('error', asked.error);
 }
 void init();

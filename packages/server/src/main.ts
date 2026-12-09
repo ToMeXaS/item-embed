@@ -1,13 +1,10 @@
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { loadPackFromPath } from '@mcr/core/node';
 import { loadConfig } from './config';
 import { PackRegistry } from './registry';
-import { RemotePackSource } from './remote-pack';
 import { buildApp } from './app';
 import { SkinResolver } from './skins';
 import { rendererVersion } from './version';
-import { UrlPackCache } from './url-packs';
 import { packFromUpload, UploadStore } from './upload-store';
 import { watchPack } from './watch';
 import { LayeredPack, parseManifest } from '@mcr/core';
@@ -23,7 +20,6 @@ if (!existsSync(config.vanillaDir)) {
   process.exit(1);
 }
 const registry = new PackRegistry(loadPackFromPath('vanilla', config.vanillaDir));
-const sources = new Map<string, RemotePackSource>();
 
 const store = new UploadStore(config.dataDir);
 const uploadTokens = new Map<string, string | undefined>();
@@ -46,35 +42,20 @@ for (const p of config.packs) {
     registry.add(pack, parent, manifest);
     continue;
   }
-  if (p.path) {
-    const path = p.path;
-    registry.add(loadPackFromPath(p.id, path), parent);
-    if (p.watch !== false) {
-      // reload when the file changes (e.g. /nexo reload rewriting plugins/Nexo/pack/pack.zip); keep the last good copy
-      watchPack(path, () => {
-        try {
-          registry.replace(loadPackFromPath(p.id, path));
-          console.log(`pack ${p.id}: reloaded from ${path}`);
-        } catch (e) {
-          console.warn(`pack ${p.id}: reload failed, keeping the previous version: ${(e as Error).message}`);
-        }
-      });
-    }
-    continue;
+  // a local folder or zip (tests, development)
+  const path = p.path!;
+  registry.add(loadPackFromPath(p.id, path), parent);
+  if (p.watch !== false) {
+    // reload when the file changes (e.g. /nexo reload rewriting plugins/Nexo/pack/pack.zip); keep the last good copy
+    watchPack(path, () => {
+      try {
+        registry.replace(loadPackFromPath(p.id, path));
+        console.log(`pack ${p.id}: reloaded from ${path}`);
+      } catch (e) {
+        console.warn(`pack ${p.id}: reload failed, keeping the previous version: ${(e as Error).message}`);
+      }
+    });
   }
-  const source = new RemotePackSource(
-    { id: p.id, url: p.url!, cacheFile: join(config.packCacheDir, `${p.id}.zip`), refreshMs: (p.refreshSeconds ?? 60) * 1000 },
-    (pack) => registry.replace(pack),
-  );
-  try {
-    registry.add(await source.init(), parent);
-  } catch (e) {
-    // Unreachable URL and no cached copy yet: serve everything else, report this pack as missing.
-    console.error(`pack ${p.id}: ${(e as Error).message} — skipped (no cached copy)`);
-    continue;
-  }
-  source.start();
-  sources.set(p.id, source);
 }
 
 const vanilla = registry.get('vanilla');
@@ -91,12 +72,7 @@ const version = rendererVersion(
   [fileURLToPath(new URL('../../core/src', import.meta.url)), fileURLToPath(new URL('.', import.meta.url))],
   process.env.RENDERER_VERSION,
 );
-// Anonymous URL-addressed packs (pack=https://…). UNSAFE_ALLOW_PRIVATE_PACK_URLS is for local development only:
-// it allows http and private addresses (e.g. a Nexo self-host on localhost) and must never be set publicly.
-const unsafeLocal = process.env.UNSAFE_ALLOW_PRIVATE_PACK_URLS === '1';
-const urlPacks = process.env.URL_PACKS === 'off' ? undefined : new UrlPackCache({ base: vanilla, allowInsecure: unsafeLocal });
-if (unsafeLocal) console.warn('UNSAFE_ALLOW_PRIVATE_PACK_URLS=1: URL packs may be fetched over http and from private addresses');
 const uploads = uploadTokens.size ? { store, tokens: uploadTokens } : undefined;
-const app = buildApp({ registry, sources, skins, urlPacks, uploads, rendererVersion: version, viewerDir: existsSync(config.viewerDir) ? config.viewerDir : undefined });
+const app = buildApp({ registry, skins, uploads, rendererVersion: version, viewerDir: existsSync(config.viewerDir) ? config.viewerDir : undefined });
 await app.listen({ port: config.port, host: '0.0.0.0' });
-console.log(`renderer ${version}; packs: ${registry.ids().join(', ')}${sources.size ? ` (URL-backed: ${[...sources.keys()].join(', ')})` : ''}`);
+console.log(`renderer ${version}; packs: ${registry.ids().join(', ')}`);

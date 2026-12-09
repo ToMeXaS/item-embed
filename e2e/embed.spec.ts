@@ -94,12 +94,3 @@ test('player view renders default skin in diamond armour holding a sword', async
   expect(r.cyan).toBeGreaterThan(500);
   expect(r.magenta).toBeLessThan(10);
 });
-
-test('player view wears a URL-backed Nexo armour set when the nexo pack is registered', async ({ page, baseURL, request }) => {
-  const { packs } = await (await request.get(`${baseURL}/api/packs`)).json();
-  test.skip(!packs.includes('nexo'), 'nexo pack not registered/reachable');
-  const r = await playerShot(page, baseURL, 'pack=nexo&helmet=nexo:forest_helmet&chestplate=nexo:forest_chestplate&leggings=nexo:forest_leggings&boots=nexo:forest_boots&mainhand=nexo:forest_sword');
-  expect(r.loaded.warnings).toEqual([]);
-  expect(r.opaque).toBeGreaterThan(3000);
-  expect(r.magenta).toBeLessThan(10);
-});
