@@ -131,3 +131,42 @@ test('wheel zoom goes toward the pointer over the model, toward the centre elsew
   // elsewhere, it zooms into the centre
   expect(Math.abs(offModel.dx)).toBeLessThan(0.05);
 });
+
+test('shift + drag moves the item up, down, left and right', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 600, height: 600 });
+  await page.goto(`${baseURL}/embed/?item=hopper_minecart&form=3d&auto_rotate=0`);
+  await page.waitForTimeout(2000); // mesh loaded and drawn
+  /** Centre of the drawn model's pixels, relative to the canvas centre (fractions of its size). */
+  const centroid = () => page.evaluate(async () => {
+    const img = new Image();
+    img.src = document.querySelector('canvas')!.toDataURL('image/png');
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.width;
+    c.height = img.height;
+    const ctx = c.getContext('2d')!;
+    ctx.drawImage(img, 0, 0);
+    const d = ctx.getImageData(0, 0, c.width, c.height).data;
+    let n = 0, sx = 0, sy = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 0) { const p = i / 4; sx += p % c.width; sy += Math.floor(p / c.width); n++; }
+    return { dx: sx / n / c.width - 0.5, dy: sy / n / c.height - 0.5 };
+  });
+  const shiftDrag = async (fromX: number, fromY: number, toX: number, toY: number) => {
+    await page.keyboard.down('Shift');
+    await page.mouse.move(fromX, fromY);
+    await page.mouse.down();
+    await page.mouse.move(toX, toY, { steps: 10 });
+    await page.mouse.up();
+    await page.keyboard.up('Shift');
+    await page.waitForTimeout(1000); // damping settles
+  };
+  const start = await centroid();
+  await shiftDrag(300, 300, 400, 230); // right and up
+  const moved = await centroid();
+  expect(moved.dx).toBeGreaterThan(start.dx + 0.08);
+  expect(moved.dy).toBeLessThan(start.dy - 0.05);
+  await shiftDrag(300, 300, 200, 370); // back left and down
+  const back = await centroid();
+  expect(Math.abs(back.dx - start.dx)).toBeLessThan(0.03);
+  expect(Math.abs(back.dy - start.dy)).toBeLessThan(0.03);
+});

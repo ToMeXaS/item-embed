@@ -45,7 +45,9 @@ export class ItemView {
     canvas.addEventListener('wheel', this.onWheel, { passive: true });
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
-    this.controls.enablePan = false;
+    // shift + drag (or right-drag) moves the item up, down, left and right; never so far it leaves the view
+    this.controls.enablePan = true;
+    this.controls.maxTargetRadius = CAMERA.maxPan;
     this.controls.minDistance = CAMERA.minDistance;
     this.controls.maxDistance = CAMERA.maxDistance;
     this.scene.add(this.lights, this.displayRoot);

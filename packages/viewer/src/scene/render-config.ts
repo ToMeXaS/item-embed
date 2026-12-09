@@ -8,4 +8,5 @@
  */
 export const RENDERER = { antialias: false } as const;
 
-export const CAMERA = { fov: 30, near: 0.1, far: 40, minDistance: 0.6, maxDistance: 12 } as const;
+/** maxPan: how far (scene units) panning or cursor zoom may move the orbit point from the model's centre. */
+export const CAMERA = { fov: 30, near: 0.1, far: 40, minDistance: 0.6, maxDistance: 12, maxPan: 2 } as const;
