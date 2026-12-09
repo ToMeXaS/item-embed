@@ -1,0 +1,90 @@
+package lt.tomexas.itemembed.core
+
+import java.security.MessageDigest
+
+/** An item's custom_model_data component (1.21.4+): lists by type, empty when unused. */
+data class CustomModelData(
+    val floats: List<Float> = emptyList(),
+    val flags: List<Boolean> = emptyList(),
+    val strings: List<String> = emptyList(),
+    val colors: List<Int> = emptyList(),
+)
+
+/** The item components that change how an item looks, i.e. what the item API needs to render it. */
+data class RenderComponents(
+    val itemModel: String? = null,
+    val customModelData: CustomModelData? = null,
+    val dyedColor: Int? = null,
+    val equippableSlot: String? = null,
+    val equippableAssetId: String? = null,
+    val trimMaterial: String? = null,
+    val trimPattern: String? = null,
+    val glintOverride: Boolean? = null,
+)
+
+private fun snbtString(s: String): String = buildString {
+    append('"')
+    for (ch in s) when (ch) {
+        '"' -> append("\\\"")
+        '\\' -> append("\\\\")
+        else -> append(ch)
+    }
+    append('"')
+}
+
+private fun snbtFloat(f: Float): String = "${if (f == Math.floor(f.toDouble()).toFloat() && !f.isInfinite()) "${f.toLong()}.0" else f.toString()}f"
+
+/** SNBT the item API reads as `components` ("" when nothing affects rendering). */
+fun RenderComponents.toSnbt(): String {
+    val parts = mutableListOf<String>()
+    itemModel?.let { parts += "item_model:${snbtString(it)}" }
+    customModelData?.let { cmd ->
+        val lists = buildList {
+            if (cmd.floats.isNotEmpty()) add("floats:[${cmd.floats.joinToString(",") { snbtFloat(it) }}]")
+            if (cmd.flags.isNotEmpty()) add("flags:[${cmd.flags.joinToString(",")}]")
+            if (cmd.strings.isNotEmpty()) add("strings:[${cmd.strings.joinToString(",") { snbtString(it) }}]")
+            if (cmd.colors.isNotEmpty()) add("colors:[${cmd.colors.joinToString(",")}]")
+        }
+        if (lists.isNotEmpty()) parts += "custom_model_data:{${lists.joinToString(",")}}"
+    }
+    dyedColor?.let { parts += "dyed_color:$it" }
+    equippableSlot?.let { slot ->
+        parts += "equippable:{slot:${snbtString(slot)}${equippableAssetId?.let { ",asset_id:${snbtString(it)}" } ?: ""}}"
+    }
+    if (trimMaterial != null && trimPattern != null) parts += "trim:{material:${snbtString(trimMaterial)},pattern:${snbtString(trimPattern)}}"
+    glintOverride?.let { parts += "enchantment_glint_override:$it" }
+    return if (parts.isEmpty()) "" else "{${parts.joinToString(",")}}"
+}
+
+/** One custom item for the API's item manifest. */
+data class ManifestEntry(val id: String, val name: String?, val base: String, val components: String, val hidden: Boolean)
+
+private fun jsonString(s: String): String = buildString {
+    append('"')
+    for (ch in s) when {
+        ch == '"' -> append("\\\"")
+        ch == '\\' -> append("\\\\")
+        ch == '\n' -> append("\\n")
+        ch == '\r' -> append("\\r")
+        ch == '\t' -> append("\\t")
+        ch < ' ' -> append("\\u%04x".format(ch.code))
+        else -> append(ch)
+    }
+    append('"')
+}
+
+/** The item manifest JSON (version 1) the API's upload endpoints take. */
+fun manifestJson(entries: List<ManifestEntry>): String = entries.joinToString(",", prefix = "{\"version\":1,\"items\":[", postfix = "]}") { e ->
+    buildString {
+        append("{\"id\":").append(jsonString(e.id))
+        e.name?.let { append(",\"name\":").append(jsonString(it)) }
+        append(",\"base\":").append(jsonString(e.base))
+        append(",\"components\":").append(jsonString(e.components))
+        append(",\"hidden\":").append(e.hidden)
+        append('}')
+    }
+}
+
+/** What an upload contains, for skipping unchanged ones: sha1 of the pack hash and the manifest. */
+fun fingerprint(packHash: String, manifestJson: String): String =
+    MessageDigest.getInstance("SHA-1").digest("$packHash\n$manifestJson".toByteArray()).joinToString("") { "%02x".format(it) }
