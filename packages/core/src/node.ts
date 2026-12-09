@@ -22,7 +22,7 @@ export class PackLimitError extends Error {
 export interface ZipLimits { maxEntries?: number; maxUncompressedBytes?: number }
 
 /** Only what rendering reads; shaders, sounds, fonts, lang… are dropped. */
-const RENDER_PATH = /^(pack\.mcmeta|assets\/[a-z0-9_.-]+\/(items|models|textures|equipment)\/.+)$/;
+const RENDER_PATH = /^(pack\.mcmeta|assets\/[a-z0-9_.-]+\/(items|models|textures|equipment|blockstates)\/.+)$/;
 
 /** Normalized entry name, or undefined for directories, absolute paths and traversal attempts. */
 function safeEntryName(raw: string): string | undefined {

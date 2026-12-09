@@ -6,6 +6,7 @@ import { zipSync, strToU8 } from 'fflate';
 import { LayeredPack, readJson } from '../src/pack';
 import { loadPackFromPath, loadPackFromZip, PackLimitError } from '../src/node';
 import { RenderError } from '../src/errors';
+import { assetPath } from '../src/ids';
 import { fixturePack } from './helpers';
 
 describe('MemoryPack', () => {
@@ -94,5 +95,14 @@ describe('loadPackFromZip (untrusted zips)', () => {
     expect(() => loadPackFromZip('z', many, { maxEntries: 4 })).toThrow(PackLimitError);
     const big = zip({ 'assets/a/textures/big.png': 'x'.repeat(2000) });
     expect(() => loadPackFromZip('z', big, { maxUncompressedBytes: 1000 })).toThrow(PackLimitError);
+  });
+});
+
+describe('blockstates', () => {
+  it('are kept when loading a pack zip, and assetPath finds them', () => {
+    const zip = zipSync({ 'assets/minecraft/blockstates/oak_door.json': strToU8('{"variants":{}}'), 'assets/minecraft/sounds.json': strToU8('{}') });
+    const pack = loadPackFromZip('t', zip);
+    expect(pack.read(assetPath('oak_door', 'blockstates', '.json'))).toBeDefined();
+    expect(pack.read('assets/minecraft/sounds.json')).toBeUndefined();
   });
 });

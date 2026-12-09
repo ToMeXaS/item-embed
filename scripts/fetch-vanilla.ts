@@ -8,7 +8,7 @@ const VERSION: string = JSON.parse(readFileSync(new URL('../minecraft-version.js
 const MANIFEST = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const OUT = join(ROOT, '.cache', `vanilla-${VERSION}`);
-const KEEP = /^assets\/minecraft\/(items|models|textures|equipment)\/.+[^/]$/;
+const KEEP = /^assets\/minecraft\/(items|models|textures|equipment|blockstates)\/.+[^/]$/;
 
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
