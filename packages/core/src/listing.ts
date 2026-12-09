@@ -129,16 +129,24 @@ export function minecraftOrder(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/** Whether items draw anything, by pack, then item and components; packs are replaced (not changed) on update. */
-const drawnCache = new WeakMap<Pack, Map<string, boolean>>();
+/**
+ * Whether items draw anything, by pack content (id and hash: layered packs are rebuilt per request, so not by
+ * object), then item and components. The most recently used packs are kept.
+ */
+const drawnCache = new Map<string, Map<string, boolean>>();
+const DRAWN_CACHE_PACKS = 16;
 
 /**
  * Whether an item draws anything: not an empty model, not only textures below the cutout (Nexo's invisible GUI
  * buttons). Errors count as drawing something, so a broken item stays listed and shows its warning.
  */
 function draws(pack: Pack, item: string, components: Components): boolean {
-  let cache = drawnCache.get(pack);
-  if (!cache) drawnCache.set(pack, (cache = new Map()));
+  const packKey = `${pack.id}|${pack.hash}`;
+  let cache = drawnCache.get(packKey);
+  if (cache) drawnCache.delete(packKey); // re-inserted below: most recent last
+  else cache = new Map();
+  drawnCache.set(packKey, cache);
+  if (drawnCache.size > DRAWN_CACHE_PACKS) drawnCache.delete(drawnCache.keys().next().value!);
   const key = `${item}|${canonicalKey(components)}`;
   let drawn = cache.get(key);
   if (drawn === undefined) {

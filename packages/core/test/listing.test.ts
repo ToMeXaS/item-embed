@@ -127,7 +127,7 @@ describe('listItems leaves out items that draw nothing', () => {
     [`${A}nexo/items/empty.json`]: { model: { type: 'minecraft:empty' } },
     [`${A}nexo/items/ghost_button.json`]: { model: model('uuid_ghost') },
     [`${A}nexo/items/hat.json`]: { model: model('item/feather') },
-  });
+  }, 'invisible'); // its own id and hash: the listing caches by them
 
   it('hides empty models and models whose textures are all below the cutout', () => {
     const { items, variants } = listItems(invisiblePack);
