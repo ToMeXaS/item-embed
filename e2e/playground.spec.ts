@@ -187,9 +187,12 @@ test('boats and doors have a 3D form in the playground', async ({ page }) => {
     await page.locator('#options-toggle').click();
     const toggle = page.locator('[data-form="3d"]');
     await expect(toggle).toBeVisible();
+    const loaded = `"type":"mcr:loaded","item":"minecraft:${item}"`;
+    const loadsBefore = (((await page.locator('#log').textContent()) ?? '').split(loaded).length - 1);
     await toggle.click();
     await expect(page.locator('#snippet')).toContainText('form=3d');
-    await expect(page.locator('#log')).toContainText(`"type":"mcr:loaded","item":"minecraft:${item}"`, { timeout: 30_000 });
+    await expect(page.locator('#frame')).toHaveAttribute('src', /form=3d/);
+    await expect.poll(async () => ((await page.locator('#log').textContent()) ?? '').split(loaded).length - 1, { timeout: 30_000 }).toBeGreaterThan(loadsBefore);
     await expect(page.locator('#log')).not.toContainText('NO_3D_FORM');
   }
 });
