@@ -9,6 +9,7 @@ import { buildItemLights } from './lights';
 import { disposeObject } from './dispose';
 import { CAMERA, RENDERER } from './render-config';
 import { hitsModel, pointerNdc } from './cursor-zoom';
+import { draggedOffset, zoomAnchoredOffset, type ViewOffset } from './view-offset';
 
 export interface ViewOptions { bg: string; lighting: 'item' | 'studio'; autoRotate: number }
 export type GlintMode = 'auto' | 'on' | 'off';
@@ -36,18 +37,30 @@ export class ItemView {
   private mode: 'item' | 'player' = 'item';
   private frame = 0;
   private readonly resizeObserver: ResizeObserver;
+  /** Where the item has been moved to on screen; the camera always orbits the item's own centre. */
+  private offset: ViewOffset = { x: 0, y: 0 };
+  /** For the wheel step in progress: the pointer (as a view offset) when it is over the model, and the distance. */
+  private zoomAnchor: ViewOffset | null = null;
+  private zoomFrom = 0;
+  private drag: { id: number; x: number; y: number } | null = null;
 
   constructor(private readonly canvas: HTMLCanvasElement, private options: ViewOptions) {
     this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: RENDERER.antialias, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
-    // Registered before OrbitControls' own wheel listener, so each wheel step picks its zoom mode first: toward the
-    // pointer when it is over the model (zoom into a part), toward the centre otherwise.
     canvas.addEventListener('wheel', this.onWheel, { passive: true });
+    // shift + drag (or right-drag) moves the item on screen. OrbitControls' own pan would move the orbit point, so
+    // rotating would swing the item around the middle of the view; this shifts the view instead.
+    canvas.addEventListener('pointerdown', this.onPointerDown);
+    canvas.addEventListener('pointermove', this.onPointerMove);
+    canvas.addEventListener('pointerup', this.onPointerUp);
+    canvas.addEventListener('pointercancel', this.onPointerUp);
     this.controls = new OrbitControls(this.camera, canvas);
+    // OrbitControls zooms inside its own wheel handler: onWheel (registered before it) notes the pointer and the
+    // distance, onWheelZoomed (after it) sees the new distance
+    canvas.addEventListener('wheel', this.onWheelZoomed, { passive: true });
     this.controls.enableDamping = true;
-    // shift + drag (or right-drag) moves the item up, down, left and right; never so far it leaves the view
-    this.controls.enablePan = true;
-    this.controls.maxTargetRadius = CAMERA.maxPan;
+    this.controls.enablePan = false; // shift + left drag: OrbitControls then does nothing, the handler above moves
+    this.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: null };
     this.controls.minDistance = CAMERA.minDistance;
     this.controls.maxDistance = CAMERA.maxDistance;
     this.scene.add(this.lights, this.displayRoot);
@@ -105,15 +118,8 @@ export class ItemView {
       this.mode = 'item';
       this.resetView();
     } else {
-      this.recentre();
+      this.setOffset({ x: 0, y: 0 }); // a new item starts in the middle, at the user's angle and distance
     }
-  }
-
-  /** Orbit the model's centre again (cursor zoom moves the orbit point), keeping the user's angle and distance. */
-  private recentre(): void {
-    this.camera.position.sub(this.controls.target);
-    this.controls.target.set(0, 0, 0);
-    this.controls.update();
   }
 
   async showPlayer(mesh: PlayerMeshJson, glint: GlintMode): Promise<void> {
@@ -149,6 +155,7 @@ export class ItemView {
     else this.camera.position.set(0, 0, 3.2);
     this.controls.target.set(0, 0, 0);
     this.controls.update();
+    this.setOffset({ x: 0, y: 0 });
   }
 
   screenshot(size?: number): string {
@@ -162,7 +169,7 @@ export class ItemView {
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(size, size, false);
     this.camera.aspect = 1;
-    this.camera.updateProjectionMatrix();
+    this.applyOffset(size, size);
     this.renderer.render(this.scene, this.camera);
     const url = this.canvas.toDataURL('image/png');
     this.renderer.setPixelRatio(prevRatio);
@@ -178,11 +185,60 @@ export class ItemView {
 
   private readonly onWheel = (e: WheelEvent): void => {
     const pointer = pointerNdc(e.clientX, e.clientY, this.canvas.getBoundingClientRect());
-    this.controls.zoomToCursor = hitsModel(this.camera, this.displayRoot, pointer);
+    // NDC (y up, -1..1) as a view offset (y down, -0.5..0.5)
+    this.zoomAnchor = hitsModel(this.camera, this.displayRoot, pointer) ? { x: pointer.x / 2, y: -pointer.y / 2 } : null;
+    this.zoomFrom = this.camera.position.distanceTo(this.controls.target);
   };
+
+  /** After OrbitControls zoomed: the model scaled about its centre's screen position; over the model, shift it so
+   *  the point under the pointer stays still (elsewhere the item stays where it is). */
+  private readonly onWheelZoomed = (): void => {
+    const to = this.camera.position.distanceTo(this.controls.target);
+    if (this.zoomAnchor && this.zoomFrom > 0 && to > 0 && to !== this.zoomFrom) {
+      this.setOffset(zoomAnchoredOffset(this.offset, this.zoomAnchor, this.zoomFrom / to));
+    }
+    this.zoomAnchor = null;
+  };
+
+  private readonly onPointerDown = (e: PointerEvent): void => {
+    const move = (e.button === 0 && e.shiftKey) || e.button === 2;
+    if (!move || this.drag) return;
+    this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    this.canvas.setPointerCapture(e.pointerId);
+  };
+
+  private readonly onPointerMove = (e: PointerEvent): void => {
+    if (!this.drag || e.pointerId !== this.drag.id) return;
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    this.setOffset(draggedOffset(this.offset, e.clientX - this.drag.x, e.clientY - this.drag.y, w || 1, h || 1));
+    this.drag.x = e.clientX;
+    this.drag.y = e.clientY;
+  };
+
+  private readonly onPointerUp = (e: PointerEvent): void => {
+    if (this.drag?.id === e.pointerId) this.drag = null;
+  };
+
+  private setOffset(o: ViewOffset): void {
+    this.offset = o;
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    if (w && h) this.applyOffset(w, h);
+  }
+
+  /** Shifts the rendered view (not the camera) so the item sits at `offset` on a w x h frame. */
+  private applyOffset(w: number, h: number): void {
+    if (this.offset.x === 0 && this.offset.y === 0) this.camera.clearViewOffset();
+    else this.camera.setViewOffset(w, h, -this.offset.x * w, -this.offset.y * h, w, h);
+    this.camera.updateProjectionMatrix();
+  }
 
   dispose(): void {
     this.canvas.removeEventListener('wheel', this.onWheel);
+    this.canvas.removeEventListener('wheel', this.onWheelZoomed);
+    this.canvas.removeEventListener('pointerdown', this.onPointerDown);
+    this.canvas.removeEventListener('pointermove', this.onPointerMove);
+    this.canvas.removeEventListener('pointerup', this.onPointerUp);
+    this.canvas.removeEventListener('pointercancel', this.onPointerUp);
     cancelAnimationFrame(this.frame);
     this.resizeObserver.disconnect();
     this.clearItem();
@@ -203,6 +259,6 @@ export class ItemView {
     if (!w || !h) return;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    this.applyOffset(w, h);
   }
 }

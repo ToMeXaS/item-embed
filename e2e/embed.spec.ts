@@ -170,3 +170,40 @@ test('shift + drag moves the item up, down, left and right', async ({ page, base
   expect(Math.abs(back.dx - start.dx)).toBeLessThan(0.03);
   expect(Math.abs(back.dy - start.dy)).toBeLessThan(0.03);
 });
+
+test('a moved item still rotates about its own centre', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 600, height: 600 });
+  await page.goto(`${baseURL}/embed/?item=hopper_minecart&form=3d&auto_rotate=0`);
+  await page.waitForTimeout(2000); // mesh loaded and drawn
+  const centroid = () => page.evaluate(async () => {
+    const img = new Image();
+    img.src = document.querySelector('canvas')!.toDataURL('image/png');
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.width;
+    c.height = img.height;
+    const ctx = c.getContext('2d')!;
+    ctx.drawImage(img, 0, 0);
+    const d = ctx.getImageData(0, 0, c.width, c.height).data;
+    let n = 0, sx = 0, sy = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 0) { const p = i / 4; sx += p % c.width; sy += Math.floor(p / c.width); n++; }
+    return { dx: sx / n / c.width - 0.5, dy: sy / n / c.height - 0.5 };
+  });
+  const drag = async (shift: boolean, fromX: number, fromY: number, toX: number, toY: number) => {
+    if (shift) await page.keyboard.down('Shift');
+    await page.mouse.move(fromX, fromY);
+    await page.mouse.down();
+    await page.mouse.move(toX, toY, { steps: 12 });
+    await page.mouse.up();
+    if (shift) await page.keyboard.up('Shift');
+    await page.waitForTimeout(1200); // damping settles
+  };
+  await drag(true, 300, 300, 450, 300); // move it right
+  const moved = await centroid();
+  expect(moved.dx).toBeGreaterThan(0.15);
+  await drag(false, 300, 450, 500, 450); // rotate it a quarter turn or so
+  const turned = await centroid();
+  // it turned where it stands: still on the right, not swung around the middle of the view
+  expect(Math.abs(turned.dx - moved.dx)).toBeLessThan(0.05);
+  expect(Math.abs(turned.dy - moved.dy)).toBeLessThan(0.05);
+});
