@@ -9,6 +9,7 @@ import { buildAtlas } from './atlas';
 import { separateCoplanar } from './coplanar';
 import { isTranslucent, toMeshQuads } from './mesh-quads';
 import { hasGlint } from './player/armour-pieces';
+import { compose, rotationX, rotationY, rotationZ, scaling, translation, type Mat4 } from './player/mat4';
 
 const T = (rotation: Vec3, scale: number): Transform => ({ rotation, translation: [0, 0, 0], scale: [scale, scale, scale] });
 /** Block-like views for 3D forms (a vanilla block item's display transforms). */
@@ -48,4 +49,15 @@ export function form3dMesh(pack: Pack, itemId: string, solids: Quad[][], images:
     resolvedModels,
     warnings,
   };
+}
+
+/** A model-display transform about the block centre: translation in pixels, rotation XYZ in degrees, then scale. */
+export function displayMatrix(t: Transform): Mat4 {
+  const r = (d: number) => (d * Math.PI) / 180;
+  return compose(
+    translation(0.5 + t.translation[0] / 16, 0.5 + t.translation[1] / 16, 0.5 + t.translation[2] / 16),
+    rotationX(r(t.rotation[0])), rotationY(r(t.rotation[1])), rotationZ(r(t.rotation[2])),
+    scaling(t.scale[0], t.scale[1], t.scale[2]),
+    translation(-0.5, -0.5, -0.5),
+  );
 }

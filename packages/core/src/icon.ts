@@ -6,6 +6,7 @@ import { ModelResolver } from './resolver';
 import { resolveTint } from './tints';
 import { decodePng, loadTexture, missingImage, type RGBAImage } from './textures';
 import { renderItem } from './render';
+import type { PlacedItem } from './manifest';
 import { rasterize } from './raster';
 import { specialSolids } from './special';
 import { supportsForm3d, type ItemForm } from './form3d';
@@ -50,6 +51,8 @@ export interface IconOptions {
   size?: number;
   /** `3d`: items with a 3D form (armour) are drawn as it. */
   form?: ItemForm;
+  /** A manifest item's placed (furniture) form. */
+  placed?: PlacedItem;
 }
 
 /**
@@ -64,9 +67,11 @@ export function itemIcon(pack: Pack, itemId: string, components: Components = {}
   const { parts } = evaluateItem(pack, itemId, ctx);
   // Items that draw nothing (`minecraft:empty`, e.g. invisible GUI icons) get an honest empty slot.
   if (parts.length === 0) return { width: size, height: size, data: new Uint8Array(size * size * 4) };
-  if (options.form === '3d' && supportsForm3d(pack, itemId, components)) {
-    const mesh = renderItem(pack, itemId, { components, display: 'gui', form: '3d' });
-    return rasterize({ quads: mesh.quads, atlas: decodePng(mesh.atlas.png), display: mesh.display.gui, guiLight: mesh.guiLight }, size);
+  if (options.form === '3d' && supportsForm3d(pack, itemId, components, options.placed)) {
+    const mesh = renderItem(pack, itemId, { components, display: 'gui', form: '3d', placed: options.placed });
+    const icon = rasterize({ quads: mesh.quads, atlas: decodePng(mesh.atlas.png), display: mesh.display.gui, guiLight: mesh.guiLight }, size);
+    // a hairline form (tripwire string) can miss every pixel centre: fall back to the flat icon below
+    if (icon.data.some((v, i) => i % 4 === 3 && v > 0)) return icon;
   }
   const resolver = new ModelResolver(pack);
 

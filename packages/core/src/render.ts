@@ -5,7 +5,9 @@ import { type EvalContext } from './evaluator';
 import { buildAtlas } from './atlas';
 import { separateCoplanar } from './coplanar';
 import { isTranslucent, toMeshQuads } from './mesh-quads';
-import { armourItemMesh, armourSlotOf, type ItemForm } from './form3d';
+import type { ItemForm } from './form3d';
+import type { PlacedItem } from './manifest';
+import { form3dItemMesh, form3dSource } from './form3d-sources';
 import { assetPath, withNs } from './ids';
 import { itemSolids } from './item-solids';
 
@@ -25,8 +27,10 @@ export interface RenderOptions {
   components?: Components;
   display?: DisplayContext;
   use?: number;
-  /** `3d`: items with a 3D form (armour) render as it; others render as usual with a NO_3D_FORM warning. */
+  /** `3d`: items with a 3D form (armour, vehicles, entities, placed blocks, furniture) render as it; others render as usual with a NO_3D_FORM warning. */
   form?: ItemForm;
+  /** A manifest item's placed (furniture) form, drawn by `form=3d`. */
+  placed?: PlacedItem;
 }
 
 export { toMeshQuads, UV_INSET_TEXELS } from './mesh-quads';
@@ -40,8 +44,8 @@ export function renderItem(pack: Pack, itemId: string, options: RenderOptions = 
   };
   let noForm: Warning | undefined;
   if (options.form === '3d') {
-    const worn = armourSlotOf(pack, itemId, ctx.components);
-    if (worn) return armourItemMesh(pack, itemId, ctx.components, worn);
+    const source = form3dSource(pack, itemId, ctx.components, options.placed);
+    if (source) return form3dItemMesh(pack, itemId, ctx, source);
     noForm = { code: 'NO_3D_FORM', message: `${withNs(itemId)} has no 3D form; showing the item` };
   }
   const { solids, images, warnings, display, guiLight, resolvedModels } = itemSolids(pack, itemId, ctx);

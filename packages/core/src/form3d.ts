@@ -12,6 +12,8 @@ import type { ArmorSlot } from './player/model';
 import { equipmentExists, hasEquipmentLayers, SLOT_LAYER_TYPES } from './player/equipment';
 import { resolveEquipment } from './player/equippable';
 import { fitToBlock } from './form3d-mesh';
+import type { PlacedItem } from './manifest';
+import { form3dSource } from './form3d-sources';
 import { armourSlotParts, hasGlint } from './player/armour-pieces';
 
 /** How an item is drawn: as its item model (`2d`, Minecraft's own look) or as its 3D form (worn armour). */
@@ -33,8 +35,8 @@ export function armourSlotOf(pack: Pack, itemId: string, components: Components 
   return undefined;
 }
 
-export const supportsForm3d = (pack: Pack, itemId: string, components: Components = {}): boolean =>
-  armourSlotOf(pack, itemId, components) !== undefined;
+export const supportsForm3d = (pack: Pack, itemId: string, components: Components = {}, placed?: PlacedItem): boolean =>
+  form3dSource(pack, itemId, components, placed) !== undefined;
 
 const IDENTITY: Transform = { rotation: [0, 0, 0], translation: [0, 0, 0], scale: [1, 1, 1] };
 

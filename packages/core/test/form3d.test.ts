@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { armourSlotOf, supportsForm3d } from '../src/form3d';
+import { form3dSource } from '../src/form3d-sources';
 import { renderItem, type ItemMesh } from '../src/render';
 import { itemIcon } from '../src/icon';
 import { RenderError } from '../src/errors';
@@ -123,7 +124,7 @@ describe.skipIf(!hasVanilla)('form 3d (vanilla)', () => {
   it('every vanilla armour item has a non-empty 3D icon', { timeout: 120_000 }, () => {
     const v = vanillaPack();
     const ids = v.list('assets/minecraft/items/').map((p) => p.slice('assets/minecraft/items/'.length, -'.json'.length));
-    const armour = ids.filter((id) => supportsForm3d(v, id));
+    const armour = ids.filter((id) => form3dSource(v, id)?.kind === 'armour');
     expect(armour).toEqual(expect.arrayContaining(['diamond_chestplate', 'leather_boots', 'turtle_helmet', 'elytra']));
     expect(armour).not.toContain('diamond_sword');
     const empty = armour.filter((id) => !itemIcon(v, id, {}, { size: 32, form: '3d' }).data.some((x, i) => i % 4 === 3 && x > 0));

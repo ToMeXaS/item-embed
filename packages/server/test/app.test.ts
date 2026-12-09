@@ -7,6 +7,8 @@ import { PackRegistry } from '../src/registry';
 import type { ItemMeshJson, ApiError } from '@mcr/core/wire';
 import { fixturePack } from './fixture';
 import { decodePng } from '@mcr/core';
+import { loadPackFromPath } from '@mcr/core/node';
+import { hasVanilla, VANILLA_DIR } from '../../core/test/vanilla';
 
 function app() {
   const registry = new PackRegistry(fixturePack());
@@ -222,4 +224,14 @@ describe('GET /api/item/:id/icon.png', () => {
     expect(missing.statusCode).toBe(404);
     expect(missing.json<ApiError>().code).toBe('UNKNOWN_ITEM');
   });
+});
+
+describe('3D forms over the API', () => {
+  it.skipIf(!hasVanilla)('reports and renders a boat in 3D', async () => {
+    const app = buildApp({ registry: new PackRegistry(loadPackFromPath('vanilla', VANILLA_DIR)) });
+    expect((await app.inject('/api/item/oak_boat/info')).json()).toEqual({ id: 'minecraft:oak_boat', form3d: true });
+    const mesh = (await app.inject('/api/item/oak_boat/mesh?form=3d')).json();
+    expect(mesh.warnings).toEqual([]);
+    expect(mesh.quads.length).toBeGreaterThan(0);
+  }, 60_000);
 });

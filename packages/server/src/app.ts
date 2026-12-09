@@ -3,7 +3,7 @@ import fastifyStatic from '@fastify/static';
 import { LRUCache } from 'lru-cache';
 import { createHash } from 'node:crypto';
 import {
-  canonicalKey, DISPLAY_CONTEXTS, encodePng, evaluateItem, itemIcon, listItems, resolveManifestItem, type Components, supportsForm3d, type ItemForm, parseComponents, PLAYER_SLOTS, RenderError, renderItem, renderPlayer, withNs,
+  canonicalKey, DISPLAY_CONTEXTS, encodePng, evaluateItem, itemIcon, listItems, resolveManifestItem, type Components, type PlacedItem, supportsForm3d, type ItemForm, parseComponents, PLAYER_SLOTS, RenderError, renderItem, renderPlayer, withNs,
   type DisplayContext, type ErrorCode, type Pack, type PlayerSlot, type SlotItem,
 } from '@mcr/core';
 import type { PackRegistry } from './registry';
@@ -78,7 +78,7 @@ export function buildApp({
    * What a requested item id renders as: a manifest item (registered packs' own manifest) becomes its base item with
    * its components, the request's merged on top; any other id renders as itself.
    */
-  function resolveRequest(pack: Pack, id: string, components: Components): { item: string; components: Components; as?: string } {
+  function resolveRequest(pack: Pack, id: string, components: Components): { item: string; components: Components; as?: string; placed?: PlacedItem } {
     const manifest = registry.ids().includes(pack.id) ? registry.manifest(pack.id) : undefined;
     const m = resolveManifestItem(manifest, id, components);
     return m ? { ...m, as: withNs(id) } : { item: id, components };
@@ -104,7 +104,7 @@ export function buildApp({
     const target = resolveRequest(pack, id, components);
     evaluateItem(pack, target.item, { components: target.components, display: 'gui', use: 0 }); // throws UNKNOWN_ITEM
     reply.header('cache-control', REVALIDATE);
-    return { id: withNs(id), form3d: supportsForm3d(pack, target.item, target.components) };
+    return { id: withNs(id), form3d: supportsForm3d(pack, target.item, target.components, target.placed) };
   });
 
   app.get('/api/item/:id/mesh', async (req, reply) => {
@@ -117,12 +117,12 @@ export function buildApp({
     const displayParam = first(q.display) ?? '';
     const display: DisplayContext = (DISPLAY_CONTEXTS as readonly string[]).includes(displayParam) ? (displayParam as DisplayContext) : 'gui';
     const use = Math.min(1, Math.max(0, Number(first(q.use)) || 0));
-    const key = canonicalKey({ renderer: rendererVersion, pack: pack.id, hash: pack.hash, id: withNs(id), components, display, use, ...formKey(form) });
+    const key = canonicalKey({ renderer: rendererVersion, pack: pack.id, hash: pack.hash, id: withNs(id), components, display, use, placed: resolveRequest(pack, id, components).placed ?? null, ...formKey(form) });
 
     let entry = cache.get(key);
     if (!entry) {
       const target = resolveRequest(pack, id, components);
-      const mesh = renderItem(pack, target.item, { components: target.components, display, use, form });
+      const mesh = renderItem(pack, target.item, { components: target.components, display, use, form, placed: target.placed });
       if (target.as) mesh.item = target.as; // a manifest item is reported under its own id
       entry = { body: JSON.stringify(toWire(mesh)), etag: `"${createHash('sha1').update(key).digest('hex').slice(0, 16)}"` };
       cache.set(key, entry);
@@ -145,11 +145,11 @@ export function buildApp({
     if (!form) return reply.status(400).send(BAD_FORM);
     const { pack } = resolvePack(q);
     const components = parseComponents(first(q.components));
-    const key = canonicalKey({ renderer: rendererVersion, kind: 'icon', pack: pack.id, hash: pack.hash, id: withNs(id), components, size, ...formKey(form) });
+    const key = canonicalKey({ renderer: rendererVersion, kind: 'icon', pack: pack.id, hash: pack.hash, id: withNs(id), components, size, placed: resolveRequest(pack, id, components).placed ?? null, ...formKey(form) });
     let entry = icons.get(key);
     if (!entry) {
       const target = resolveRequest(pack, id, components);
-      entry = { png: Buffer.from(encodePng(itemIcon(pack, target.item, target.components, { size, form }))), etag: `"${createHash('sha1').update(key).digest('hex').slice(0, 16)}"` };
+      entry = { png: Buffer.from(encodePng(itemIcon(pack, target.item, target.components, { size, form, placed: target.placed }))), etag: `"${createHash('sha1').update(key).digest('hex').slice(0, 16)}"` };
       icons.set(key, entry);
     }
     reply.header('etag', entry.etag).header('cache-control', REVALIDATE);

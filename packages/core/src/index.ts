@@ -21,3 +21,5 @@ export * from './form3d';
 export * from './mesh-quads';
 export * from './listing';
 export * from './manifest';
+export { form3dSource, type Form3dSource } from './form3d-sources';
+export type { PlacedItem } from './manifest';
