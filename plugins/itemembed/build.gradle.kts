@@ -14,6 +14,8 @@ repositories {
 dependencies {
     compileOnly("io.papermc.paper:paper-api:26.3.build.221-stable")
     compileOnly("com.nexomc:nexo:1.30.2") { isTransitive = false }
+    // Nexo bundles creative (its pack model) unrelocated; NexoPack hands out its types
+    compileOnly("team.unnamed:creative-api:1.15.3")
     testImplementation(kotlin("test"))
     testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
