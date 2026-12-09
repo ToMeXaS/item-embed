@@ -13,6 +13,10 @@ import { watchPack } from './watch';
 import { LayeredPack, parseManifest } from '@mcr/core';
 import { fileURLToPath } from 'node:url';
 
+// secrets such as upload tokens can live in the repo's .env (gitignored); the real environment wins
+const envFile = fileURLToPath(new URL('../../../.env', import.meta.url));
+if (existsSync(envFile)) process.loadEnvFile(envFile);
+
 const config = loadConfig();
 if (!existsSync(config.vanillaDir)) {
   console.error(`vanilla assets not found at ${config.vanillaDir} — run \`pnpm fetch-vanilla\` first`);

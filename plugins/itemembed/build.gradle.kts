@@ -42,6 +42,8 @@ tasks.jar {
 /** Copies the built plugin into the local Paper 26.3 test server. */
 val deploy by tasks.registering(Copy::class) {
     dependsOn(tasks.jar)
+    // the server folder holds files it keeps locked (e.g. LuckPerms' database) while running
+    doNotTrackState("copies into a live server folder")
     from(tasks.jar.flatMap { it.archiveFile })
     into(providers.gradleProperty("serverPlugins").orElse("C:/Users/TomasPC/Documents/MinecraftServers/Paper 26.3/plugins"))
 }
