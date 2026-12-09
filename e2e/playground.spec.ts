@@ -175,3 +175,21 @@ test('an uploaded pack with an item manifest shows real names and embeds the rea
   await expect(page.locator('#snippet')).not.toContainText('components=');
   await expect(page.locator('#log')).toContainText('"item":"test:shiny"', { timeout: 30_000 });
 });
+
+test('boats and doors have a 3D form in the playground', async ({ page }) => {
+  for (const item of ['oak_boat', 'oak_door']) {
+    await page.goto('/api');
+    await page.locator('#grid button').first().waitFor();
+    await page.fill('#search', item);
+    const slot = page.locator(`#grid button[data-id="minecraft:${item}"]`);
+    await slot.waitFor();
+    await slot.click();
+    await page.locator('#options-toggle').click();
+    const toggle = page.locator('[data-form="3d"]');
+    await expect(toggle).toBeVisible();
+    await toggle.click();
+    await expect(page.locator('#snippet')).toContainText('form=3d');
+    await expect(page.locator('#log')).toContainText(`"type":"mcr:loaded","item":"minecraft:${item}"`, { timeout: 30_000 });
+    await expect(page.locator('#log')).not.toContainText('NO_3D_FORM');
+  }
+});

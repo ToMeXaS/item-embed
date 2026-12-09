@@ -19,6 +19,16 @@ pnpm build && pnpm start
 pnpm e2e                # browser smoke test
 ```
 
+## 3D form (`form=3d`)
+
+`form=3d` shows an item's 3D form instead of its inventory look (`2d`). Items with one: worn armour and elytra,
+boats, rafts and minecarts, armor stands, end crystals, item frames, paintings, placed blocks (doors with both
+halves, signs, cauldrons...) and Nexo furniture's placed model. Others ignore it with a `NO_3D_FORM` warning.
+`GET /api/item/<id>/info` reports whether an item has one (`form3d`).
+
+Generated data is committed; regenerate it from the vanilla client jar (after `pnpm fetch-vanilla`) with
+`pnpm entity-models` (entity models) and `pnpm block-data` (placed-block data), e.g. after a Minecraft version bump.
+
 ## Known limitations (v1)
 
 - Special models (heads, banners, shields, chests, beds, ...) render a placeholder.
