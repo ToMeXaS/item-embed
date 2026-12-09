@@ -27,6 +27,18 @@ describe('parsePackConfigs', () => {
     for (const entry of bad) expect(() => parsePackConfigs({ packs: [entry] }, base), JSON.stringify(entry)).toThrow(/packs\.json/);
   });
 
+  it('accepts uploadable packs (a token env var, no path or url) and a watch switch for path packs', () => {
+    const [up, watched] = parsePackConfigs({ packs: [{ id: 'nexo', upload: { tokenEnv: 'NEXO_UPLOAD_TOKEN' } }, { id: 'local', path: 'p.zip', watch: false }] }, base);
+    expect(up).toEqual({ id: 'nexo', upload: { tokenEnv: 'NEXO_UPLOAD_TOKEN' } });
+    expect(watched.watch).toBe(false);
+    for (const entry of [
+      { id: 'a', upload: { tokenEnv: 'T' }, path: 'a.zip' },
+      { id: 'a', upload: {} },
+      { id: 'a', upload: { tokenEnv: 'not a var!' } },
+      { id: 'a', path: 'a.zip', watch: 'yes' },
+    ]) expect(() => parsePackConfigs({ packs: [entry] }, base), JSON.stringify(entry)).toThrow(/packs.json/);
+  });
+
   it('treats a missing packs array as no packs', () => {
     expect(parsePackConfigs({}, base)).toEqual([]);
   });

@@ -1,6 +1,6 @@
-import { LayeredPack, RenderError, type Pack } from '@mcr/core';
+import { LayeredPack, RenderError, type ItemManifest, type Pack } from '@mcr/core';
 
-interface Entry { pack: Pack; parent?: string }
+interface Entry { pack: Pack; parent?: string; manifest?: ItemManifest }
 
 /**
  * Registered packs and their parents. Layering is resolved on every get(), so replacing a pack at runtime
@@ -15,16 +15,21 @@ export class PackRegistry {
   }
 
   /** Registers `pack` layered over `parentId` (which must already be registered). */
-  add(pack: Pack, parentId = 'vanilla'): void {
+  add(pack: Pack, parentId = 'vanilla', manifest?: ItemManifest): void {
     this.get(parentId);
-    this.entries.set(pack.id, { pack, parent: parentId });
+    this.entries.set(pack.id, { pack, parent: parentId, manifest });
   }
 
-  /** Replaces an already-registered pack's content, keeping its parent. */
-  replace(pack: Pack): void {
+  /** Replaces an already-registered pack's content, keeping its parent (and its manifest unless one is given). */
+  replace(pack: Pack, manifest?: ItemManifest): void {
     const entry = this.entries.get(pack.id);
     if (!entry) throw new RenderError('PACK_NOT_FOUND', `unknown pack "${pack.id}"`);
-    this.entries.set(pack.id, { ...entry, pack });
+    this.entries.set(pack.id, { ...entry, pack, ...(manifest ? { manifest } : {}) });
+  }
+
+  /** The pack's own item manifest (not its parents'). */
+  manifest(id: string): ItemManifest | undefined {
+    return this.entries.get(id)?.manifest;
   }
 
   get(id: string): Pack {

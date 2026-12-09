@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { RenderError } from '@mcr/core';
+import { parseManifest, RenderError } from '@mcr/core';
 import { PackRegistry } from '../src/registry';
 import { fixturePack } from './fixture';
 
@@ -37,5 +37,19 @@ describe('PackRegistry', () => {
   it('replace() of an unregistered id throws PACK_NOT_FOUND', () => {
     const r = new PackRegistry(fixturePack('vanilla'));
     expect(() => r.replace(fixturePack('ghost'))).toThrow(RenderError);
+  });
+
+  it("keeps each pack's own item manifest; replace() can update it", () => {
+    const r = new PackRegistry(fixturePack('vanilla'));
+    const pack = fixturePack('nexo', 'custom_stick');
+    const m1 = parseManifest({ version: 1, items: [{ id: 'nexo:a', base: 'stick' }] }, pack);
+    r.add(pack, 'vanilla', m1);
+    expect(r.manifest('nexo')).toBe(m1);
+    expect(r.manifest('vanilla')).toBeUndefined();
+    const m2 = parseManifest({ version: 1, items: [] }, pack);
+    r.replace(pack, m2);
+    expect(r.manifest('nexo')).toBe(m2);
+    r.replace(pack); // pack only: the manifest stays
+    expect(r.manifest('nexo')).toBe(m2);
   });
 });

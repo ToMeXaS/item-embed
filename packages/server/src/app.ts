@@ -33,7 +33,7 @@ export interface AppOptions {
 }
 
 const STATUS: Record<ErrorCode, number> = {
-  UNKNOWN_ITEM: 404, PACK_NOT_FOUND: 404, BAD_COMPONENTS: 400, UNSUPPORTED_SPECIAL: 422, INTERNAL: 500,
+  UNKNOWN_ITEM: 404, PACK_NOT_FOUND: 404, BAD_COMPONENTS: 400, BAD_MANIFEST: 400, UNSUPPORTED_SPECIAL: 422, INTERNAL: 500,
 };
 /** The form query param: absent → 2d; anything but 2d/3d → undefined (a 400). */
 function parseForm(q: Record<string, unknown>): ItemForm | undefined {
