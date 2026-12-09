@@ -125,3 +125,10 @@ describe('parseComponents (banners, pots, heads)', () => {
     expect(() => parseComponents('{base_color:"sparkly"}')).toThrow(RenderError);
   });
 });
+
+describe('painting/variant', () => {
+  it('parses a painting variant id', () => {
+    expect(parseComponents('{"painting/variant":"skeleton"}')['painting/variant']).toBe('minecraft:skeleton');
+    expect(parseComponents('{"minecraft:painting/variant":"minecraft:kebab"}')['painting/variant']).toBe('minecraft:kebab');
+  });
+});

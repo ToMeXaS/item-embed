@@ -60,7 +60,7 @@ function polygonArea({ v }: BakedPolygon): number {
 }
 
 /** A baked model's polygons, posed and placed by `transform` (blocks), as quads in item pixels. */
-function modelSolids(name: string, transform: Mat4, texture: string, overrides: PartOverrides = {}, only?: string[], tint = WHITE): Quad[][] {
+export function modelSolids(name: string, transform: Mat4, texture: string, overrides: PartOverrides = {}, only?: string[], tint = WHITE): Quad[][] {
   const model = MODELS[name];
   if (!model) throw new Error(`entity model ${name} missing from entity-models.json`);
   const solids: Quad[][] = [];

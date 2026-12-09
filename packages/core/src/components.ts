@@ -28,6 +28,8 @@ export interface Components {
   pot_decorations?: string[];
   /** A player head's owner (only noted: skins are not resolved here). */
   profile?: { name?: string };
+  /** A painting's variant id (`painting/variant`). */
+  'painting/variant'?: string;
 }
 
 type Obj = Record<string, unknown>;
@@ -129,6 +131,9 @@ export function normalizeComponents(input: unknown): Components {
         break;
       case 'profile':
         out.profile = typeof v === 'string' ? { name: v } : isObject(v) && typeof v.name === 'string' ? { name: v.name } : {};
+        break;
+      case 'painting/variant':
+        out['painting/variant'] = withNs(str(v, key));
         break;
       default:
         break; // not render-relevant

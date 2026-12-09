@@ -1,0 +1,62 @@
+import { describe, it, expect } from 'vitest';
+import { hasVanilla, vanillaPack } from './vanilla';
+import { entityFormOf, entitySolids } from '../src/entity-forms';
+import { loadTexture } from '../src/textures';
+import type { Warning } from '../src/types';
+
+const WOODS = ['oak', 'spruce', 'birch', 'jungle', 'acacia', 'dark_oak', 'mangrove', 'cherry', 'pale_oak'];
+
+describe('entityFormOf', () => {
+  it('maps boats, rafts, minecarts and entities', () => {
+    for (const w of WOODS) {
+      expect(entityFormOf(`${w}_boat`)).toMatchObject({ kind: 'model', model: 'boat', texture: `minecraft:entity/boat/${w}` });
+      expect(entityFormOf(`minecraft:${w}_chest_boat`)).toMatchObject({ model: 'chest_boat', texture: `minecraft:entity/chest_boat/${w}` });
+    }
+    expect(entityFormOf('bamboo_raft')).toMatchObject({ model: 'raft', texture: 'minecraft:entity/boat/bamboo' });
+    expect(entityFormOf('hopper_minecart')).toMatchObject({ model: 'minecart', contents: { item: 'minecraft:hopper', offset: 1 } });
+    expect(entityFormOf('chest_minecart')).toMatchObject({ contents: { item: 'minecraft:chest', offset: 8 } });
+    expect(entityFormOf('tnt_minecart')).toMatchObject({ contents: { item: 'minecraft:tnt', offset: 6 } });
+    expect(entityFormOf('item_frame')).toEqual({ kind: 'block_model', model: 'minecraft:block/item_frame' });
+    expect(entityFormOf('painting')).toEqual({ kind: 'painting' });
+    expect(entityFormOf('stone')).toBeUndefined();
+  });
+});
+
+describe.skipIf(!hasVanilla)('entitySolids (vanilla)', () => {
+  const pack = vanillaPack();
+  const solids = (id: string, components = {}) => {
+    const warnings: Warning[] = [];
+    const out = entitySolids(pack, entityFormOf(id)!, components, (t) => loadTexture(pack, t).image, warnings);
+    return { quads: out.flat(), warnings };
+  };
+  const ys = (qs: { positions: number[][] }[]) => qs.flatMap((q) => q.positions.map((p) => p[1]));
+
+  it('every vehicle and entity draws faces without warnings', () => {
+    for (const id of ['oak_boat', 'oak_chest_boat', 'bamboo_raft', 'bamboo_chest_raft', 'minecart', 'chest_minecart', 'furnace_minecart', 'tnt_minecart', 'hopper_minecart', 'command_block_minecart', 'armor_stand', 'end_crystal', 'item_frame', 'glow_item_frame', 'painting']) {
+      const { quads, warnings } = solids(id);
+      expect(quads.length, id).toBeGreaterThan(0);
+      expect(warnings, id).toEqual([]);
+    }
+  });
+
+  it('minecarts stand upright with their block inside, above the floor', () => {
+    const cart = solids('minecart').quads;
+    const loaded = solids('furnace_minecart').quads;
+    const block = loaded.filter((q) => !cart.some((c) => c.texture === q.texture));
+    expect(Math.min(...ys(block))).toBeGreaterThan(Math.min(...ys(cart)));
+  });
+
+  it('paintings take their size from the variant', () => {
+    const width = (qs: { positions: number[][] }[]) => Math.max(...qs.flatMap((q) => q.positions.map((p) => p[0]))) - Math.min(...qs.flatMap((q) => q.positions.map((p) => p[0])));
+    expect(width(solids('painting').quads)).toBeCloseTo(16);
+    expect(width(solids('painting', { 'painting/variant': 'minecraft:skeleton' }).quads)).toBeCloseTo(64);
+  });
+
+  it('the armor stand and end crystal are upright (base at the bottom)', () => {
+    for (const id of ['armor_stand', 'end_crystal']) {
+      const qs = solids(id).quads;
+      const base = qs.filter((q) => q.normal[1] < -0.9); // downward faces
+      expect(Math.min(...ys(base)), id).toBeCloseTo(Math.min(...ys(qs)), 0);
+    }
+  });
+});
