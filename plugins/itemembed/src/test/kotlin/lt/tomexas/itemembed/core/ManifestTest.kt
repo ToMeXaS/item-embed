@@ -71,4 +71,19 @@ class ManifestJsonTest {
         assertNotEquals(a, fingerprint("hash1", "{\"x\":1}"))
         assertEquals(a, fingerprint("hash1", "{}"))
     }
+
+    @Test
+    fun `writes placed furniture forms`() {
+        val json = manifestJson(listOf(ManifestEntry("nexo:chair", "Chair", "minecraft:paper", "{item_model:\"nexo:chair\"}", false,
+            Placed("{item_model:\"nexo:chair_placed\"}", "fixed", listOf(1f, 1f, 1f), listOf(0f, 0.5f, 0f)))))
+        assertEquals(true, json.contains(",\"placed\":{\"components\":\"{item_model:\\\"nexo:chair_placed\\\"}\",\"display\":\"fixed\",\"scale\":[1.0,1.0,1.0],\"translation\":[0.0,0.5,0.0]}"))
+    }
+
+    @Test
+    fun `NONE has no display context and falls back to fixed`() {
+        assertEquals("fixed", displayContextOf("NONE"))
+        assertEquals("fixed", displayContextOf("FIXED"))
+        assertEquals("thirdperson_righthand", displayContextOf("THIRDPERSON_RIGHTHAND"))
+        assertEquals("gui", displayContextOf("GUI"))
+    }
 }

@@ -4,7 +4,9 @@ import com.nexomc.nexo.api.NexoItems
 import io.papermc.paper.datacomponent.DataComponentTypes
 import lt.tomexas.itemembed.core.CustomModelData
 import lt.tomexas.itemembed.core.ManifestEntry
+import lt.tomexas.itemembed.core.Placed
 import lt.tomexas.itemembed.core.RenderComponents
+import lt.tomexas.itemembed.core.displayContextOf
 import lt.tomexas.itemembed.core.toSnbt
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Registry
@@ -28,12 +30,27 @@ object NexoItemReader {
                     base = "minecraft:${stack.type.key.key}",
                     components = renderComponents(stack).toSnbt(),
                     hidden = id !in shown,
+                    placed = placedForm(id, stack),
                 )
             } catch (e: Exception) {
                 log.warning("Skipping Nexo item $id: ${e.javaClass.simpleName}: ${e.message}")
                 null
             }
         }
+    }
+
+    /** Nexo furniture whose placed look differs from the item: its placed item's components and display transform. */
+    private fun placedForm(id: String, stack: ItemStack): Placed? {
+        val mechanic = com.nexomc.nexo.api.NexoFurniture.furnitureMechanic(id) ?: return null
+        if (mechanic.isModelEngine) return null
+        val placedStack = mechanic.defaultPlacedItem()?.build() ?: return null
+        val props = mechanic.properties
+        val placed = renderComponents(placedStack).toSnbt()
+        val display = displayContextOf(props.displayTransform.name)
+        val scale = props.scale.let { listOf(it.x, it.y, it.z) }
+        val translation = props.translation.let { listOf(it.x, it.y, it.z) }
+        val defaultLook = placed == renderComponents(stack).toSnbt() && display == "fixed" && scale == listOf(1f, 1f, 1f) && translation == listOf(0f, 0f, 0f)
+        return if (defaultLook) null else Placed(placed, display, scale, translation)
     }
 
     /** The item's custom name, else its item name, as plain text. */

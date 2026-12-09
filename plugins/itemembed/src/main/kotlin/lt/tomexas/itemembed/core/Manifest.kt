@@ -57,7 +57,18 @@ fun RenderComponents.toSnbt(): String {
 }
 
 /** One custom item for the API's item manifest. */
-data class ManifestEntry(val id: String, val name: String?, val base: String, val components: String, val hidden: Boolean)
+data class ManifestEntry(val id: String, val name: String?, val base: String, val components: String, val hidden: Boolean, val placed: Placed? = null)
+
+/** How a furniture item looks once placed: its placed item's components and display transform. */
+data class Placed(
+    val components: String,
+    val display: String = "fixed",
+    val scale: List<Float> = listOf(1f, 1f, 1f),
+    val translation: List<Float> = listOf(0f, 0f, 0f),
+)
+
+/** The API display context for an ItemDisplayTransform name; NONE has no context, so it renders as fixed. */
+fun displayContextOf(name: String): String = name.lowercase().let { if (it == "none") "fixed" else it }
 
 private fun jsonString(s: String): String = buildString {
     append('"')
@@ -81,6 +92,12 @@ fun manifestJson(entries: List<ManifestEntry>): String = entries.joinToString(",
         append(",\"base\":").append(jsonString(e.base))
         append(",\"components\":").append(jsonString(e.components))
         append(",\"hidden\":").append(e.hidden)
+        e.placed?.let { p ->
+            append(",\"placed\":{\"components\":").append(jsonString(p.components))
+            append(",\"display\":").append(jsonString(p.display))
+            append(",\"scale\":[").append(p.scale.joinToString(",")).append(']')
+            append(",\"translation\":[").append(p.translation.joinToString(",")).append("]}")
+        }
         append('}')
     }
 }
