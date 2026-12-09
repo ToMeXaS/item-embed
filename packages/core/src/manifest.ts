@@ -2,6 +2,16 @@ import type { Pack } from './pack';
 import { parseComponents, type Components } from './components';
 import { RenderError } from './errors';
 import { assetPath, ITEM_ID_RE, withNs } from './ids';
+import { DISPLAY_CONTEXTS, type DisplayContext, type Vec3 } from './types';
+
+/** A Nexo furniture item's placed form: the item a placed piece of furniture is drawn with, and how it sits. */
+export interface PlacedItem {
+  /** SNBT/JSON components of the placed item ('' for none). */
+  components: string;
+  display: DisplayContext;
+  scale: Vec3;
+  translation: Vec3;
+}
 
 /** One of a server's custom items: its real id and name, and the vanilla item + components it is made of. */
 export interface ManifestItem {
@@ -13,6 +23,8 @@ export interface ManifestItem {
   components: string;
   /** Kept out of item lists (GUI icons and the like); still renders by id. */
   hidden: boolean;
+  /** The furniture form of this item, when it has one. */
+  placed?: PlacedItem;
 }
 
 /** A pack's item manifest (written by a server plugin or by hand), indexed by id. */
@@ -59,7 +71,27 @@ export function parseManifest(json: unknown, pack: Pack): ItemManifest {
     } catch (err) {
       bad(`${at} (${id}): invalid components: ${(err as Error).message}`);
     }
-    const item: ManifestItem = { id, ...(e.name !== undefined ? { name: e.name as string } : {}), base, components, hidden: e.hidden === true };
+    let placed: PlacedItem | undefined;
+    if (e.placed !== undefined) {
+      const p = e.placed as Record<string, unknown>;
+      if (typeof p !== 'object' || p === null || typeof p.components !== 'string') bad(`${at} (${id}): "placed.components" must be an SNBT/JSON string`);
+      try {
+        parseComponents(p.components as string);
+      } catch (err) {
+        bad(`${at} (${id}): invalid placed components: ${(err as Error).message}`);
+      }
+      const display = p.display ?? 'fixed';
+      if (!(DISPLAY_CONTEXTS as readonly string[]).includes(display as string)) bad(`${at} (${id}): "placed.display" must be a display context`);
+      const vec = (v: unknown, name: string, fallback: Vec3): Vec3 => {
+        if (v === undefined) return fallback;
+        if (!Array.isArray(v) || v.length !== 3 || !v.every((n) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= 16)) {
+          bad(`${at} (${id}): "placed.${name}" must be three numbers within ±16`);
+        }
+        return v as Vec3;
+      };
+      placed = { components: p.components as string, display: display as DisplayContext, scale: vec(p.scale, 'scale', [1, 1, 1]), translation: vec(p.translation, 'translation', [0, 0, 0]) };
+    }
+    const item: ManifestItem = { id, ...(e.name !== undefined ? { name: e.name as string } : {}), base, components, hidden: e.hidden === true, ...(placed ? { placed } : {}) };
     items.push(item);
     byId.set(id, item);
   });
@@ -70,8 +102,12 @@ export function parseManifest(json: unknown, pack: Pack): ItemManifest {
  * What to render for a requested item id: a manifest item's base item and components, with the request's components
  * merged over them (the request wins, key by key). Undefined when the id is not in the manifest.
  */
-export function resolveManifestItem(m: ItemManifest | undefined, id: string, request: Components): { item: string; components: Components } | undefined {
+export function resolveManifestItem(
+  m: ItemManifest | undefined,
+  id: string,
+  request: Components,
+): { item: string; components: Components; placed?: PlacedItem } | undefined {
   const entry = m?.byId.get(withNs(id));
   if (!entry) return undefined;
-  return { item: entry.base, components: { ...parseComponents(entry.components), ...request } };
+  return { item: entry.base, components: { ...parseComponents(entry.components), ...request }, ...(entry.placed ? { placed: entry.placed } : {}) };
 }

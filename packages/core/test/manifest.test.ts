@@ -55,3 +55,17 @@ describe('resolveManifestItem', () => {
     expect(resolveManifestItem(undefined, 'nexo:forest_hat', {})).toBeUndefined();
   });
 });
+
+describe('placed (furniture)', () => {
+  const item = (placed: unknown) => ({ version: 1, items: [{ id: 'nexo:chair', base: 'feather', components: '', placed }] });
+  it('parses with defaults and resolves', () => {
+    const m = parseManifest(item({ components: '{item_model:"nexo:chair_placed"}' }), pack);
+    expect(m.byId.get('nexo:chair')!.placed).toEqual({ components: '{item_model:"nexo:chair_placed"}', display: 'fixed', scale: [1, 1, 1], translation: [0, 0, 0] });
+    expect(resolveManifestItem(m, 'nexo:chair', {})!.placed?.display).toBe('fixed');
+  });
+  it('rejects bad entries with BAD_MANIFEST', () => {
+    for (const bad of [{ components: '{' }, { components: '', display: 'sideways' }, { components: '', scale: [1, 1] }, { components: '', translation: [0, 99, 0] }]) {
+      expect(() => parseManifest(item(bad), pack), JSON.stringify(bad)).toThrow(/placed/);
+    }
+  });
+});
