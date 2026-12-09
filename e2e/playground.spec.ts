@@ -16,6 +16,23 @@ test('picking an item from the inventory grid updates the preview and the embed 
   await expect(page.locator('#log')).toContainText('"type":"mcr:loaded","item":"zf:packed_cube"', { timeout: 30_000 });
 });
 
+test('a link can choose the pack, and choosing one updates the link', async ({ page }) => {
+  await page.goto('/api?pack=fixtures');
+  await expect(page.locator('#pack-select')).toHaveValue('fixtures');
+  await expect(page.locator('#pack-status')).toContainText('from this pack');
+  await expect(page.locator('#grid button[data-id="zf:packed_cube"]')).toBeVisible();
+  await page.selectOption('#pack-select', 'vanilla');
+  await expect(page).toHaveURL(/\/api$/);
+  await page.selectOption('#pack-select', 'fixtures');
+  await expect(page).toHaveURL(/\/api\?pack=fixtures$/);
+});
+
+test('a link to an unknown pack says so and shows vanilla', async ({ page }) => {
+  await page.goto('/api?pack=nope');
+  await expect(page.locator('#pack-status')).toContainText('no pack "nope"');
+  await expect(page.locator('#pack-select')).toHaveValue('vanilla');
+});
+
 test('item options are written as components', async ({ page }) => {
   await page.goto('/api');
   await page.locator('#grid button').first().waitFor();

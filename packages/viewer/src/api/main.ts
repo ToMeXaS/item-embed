@@ -4,6 +4,7 @@ import { activeOptionCount, DEFAULT_OPTIONS, isArmor, TRIM_MATERIALS, TRIM_PATTE
 import { pickItemForPack } from './pack-items';
 import { attachScrollbar } from './mc-scrollbar';
 import { padGrid } from './grid-fill';
+import { packFromQuery, queryWithPack } from './pack-query';
 import { consoleLine } from './console-log';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -384,14 +385,26 @@ $('model').addEventListener('input', () => {
 });
 
 // ---------- pack source ----------
+/** Shows the registered-pack picker or the pack URL form. */
+function showPackMode(mode: 'registered' | 'url') {
+  document.querySelectorAll('[data-pack-mode]').forEach((x) => x.setAttribute('aria-pressed', String((x as HTMLElement).dataset.packMode === mode)));
+  $('pack-registered').hidden = mode !== 'registered';
+  $('pack-url').hidden = mode !== 'url';
+}
+
+/** Keeps `?pack=` in the address bar in step with the chosen pack, so the page can be linked to. */
+function rememberPack() {
+  const choice = state.pack.mode === 'url' ? { mode: 'url' as const, url: state.pack.url } : { mode: 'registered' as const, id: state.pack.id };
+  history.replaceState(null, '', `${location.pathname}${queryWithPack(location.search, choice)}${location.hash}`);
+}
+
 document.querySelectorAll<HTMLButtonElement>('[data-pack-mode]').forEach((b) =>
   b.addEventListener('click', () => {
     const mode = b.dataset.packMode as 'registered' | 'url';
-    document.querySelectorAll('[data-pack-mode]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-    $('pack-registered').hidden = mode !== 'registered';
-    $('pack-url').hidden = mode !== 'url';
+    showPackMode(mode);
     if (mode === 'registered') {
       state.pack = { mode, id: $<HTMLSelectElement>('pack-select').value };
+      rememberPack();
       void loadItems(true);
     } else {
       $<HTMLInputElement>('pack-url-input').focus();
@@ -401,6 +414,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-pack-mode]').forEach((b) =>
 );
 $('pack-select').addEventListener('input', () => {
   state.pack = { mode: 'registered', id: $<HTMLSelectElement>('pack-select').value };
+  rememberPack();
   void loadItems(true);
 });
 $('pack-url').addEventListener('submit', (e) => {
@@ -411,6 +425,7 @@ $('pack-url').addEventListener('submit', (e) => {
     return;
   }
   state.pack = { mode: 'url', url, sha1: $<HTMLInputElement>('pack-sha1').value };
+  rememberPack();
   void loadItems(true);
 });
 
@@ -541,12 +556,26 @@ window.addEventListener('message', (event) => {
 async function init() {
   $('quick-snippet').textContent = `<iframe src="${origin}/embed/?item=diamond_sword" width="400" height="400" style="border:0"></iframe>`;
   renderSlotTabs();
+  let packs = ['vanilla'];
   try {
-    const { packs } = (await (await fetch('/api/packs')).json()) as { packs: string[] };
+    packs = ((await (await fetch('/api/packs')).json()) as { packs: string[] }).packs;
     $<HTMLSelectElement>('pack-select').replaceChildren(...packs.map((id) => new Option(id, id)));
   } catch {
     // keep the static "vanilla" option
   }
-  await loadItems(false);
+  // a link may name the pack: ?pack=nexo-live or ?pack=https://…/pack.zip
+  const asked = packFromQuery(location.search, packs);
+  let unknownPack: string | undefined;
+  if (asked && 'error' in asked) unknownPack = asked.error;
+  else if (asked?.mode === 'registered') {
+    $<HTMLSelectElement>('pack-select').value = asked.id;
+    state.pack = { mode: 'registered', id: asked.id };
+  } else if (asked?.mode === 'url') {
+    showPackMode('url');
+    $<HTMLInputElement>('pack-url-input').value = asked.url;
+    state.pack = { mode: 'url', url: asked.url, sha1: '' };
+  }
+  await loadItems(asked !== undefined && !('error' in asked));
+  if (unknownPack) setStatus('error', unknownPack);
 }
 void init();
