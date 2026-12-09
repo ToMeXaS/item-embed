@@ -21,6 +21,12 @@ const pack = fixturePack({
   [`${A}items/stone.json`]: { model: { type: 'minecraft:model', model: 'block/stone' } },
   [`${A}models/block/stone.json`]: cube('block/stone'),
   [`${A}textures/block/stone.png`]: makePng(2, 2, (x) => (x === 0 ? [100, 100, 100, 255] : [0, 0, 0, 0])), // cutout
+  // Nexo's invisible GUI buttons: every texel below the cutout (alpha 3/255)
+  [`${A}items/ghost.json`]: { model: { type: 'minecraft:model', model: 'block/ghost' } },
+  [`${A}models/block/ghost.json`]: cube('block/ghost'),
+  [`${A}textures/block/ghost.png`]: makePng(2, 2, () => [255, 255, 255, 3]),
+  [`${A}items/ghost_flat.json`]: { model: { type: 'minecraft:model', model: 'item/ghost_flat' } },
+  [`${A}models/item/ghost_flat.json`]: { parent: 'builtin/generated', textures: { layer0: 'block/ghost' } },
 });
 
 describe('face texture references', () => {
@@ -34,6 +40,12 @@ describe('translucency', () => {
   it('marks quads whose texture is partly transparent as translucent (cutout and opaque ones are not)', () => {
     expect(renderItem(pack, 'glass').quads.every((q) => q.translucent === true)).toBe(true);
     expect(renderItem(pack, 'stone').quads.some((q) => 'translucent' in q)).toBe(false);
+  });
+
+  it('drops faces whose whole texture is below the cutout: Minecraft draws nothing for them', () => {
+    expect(renderItem(pack, 'ghost').quads).toEqual([]);
+    expect(renderItem(pack, 'ghost_flat').quads).toEqual([]);
+    expect(renderItem(pack, 'stone').quads.length).toBeGreaterThan(0);
   });
 
   it('the rasterizer blends translucent faces over what is behind them, whatever the draw order', () => {

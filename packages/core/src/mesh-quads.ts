@@ -23,6 +23,12 @@ export function isTranslucent(image: RGBAImage): boolean {
   return false;
 }
 
+/** Whether every texel is below the cutout threshold (0.1), so Minecraft draws nothing with it. */
+export function isInvisible(image: RGBAImage): boolean {
+  for (let i = 3; i < image.data.length; i += 4) if (image.data[i] >= 26) return false;
+  return true;
+}
+
 /** Maps quads' texture-space UVs into the atlas, inset by UV_INSET_TEXELS; flags quads using a translucent texture. */
 export function toMeshQuads(quads: Quad[], atlas: Atlas, translucent: ReadonlySet<string> = new Set()): MeshQuad[] {
   const du = UV_INSET_TEXELS / atlas.width;

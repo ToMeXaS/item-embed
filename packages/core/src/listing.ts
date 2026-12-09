@@ -1,8 +1,9 @@
 import { readJson, type Pack } from './pack';
 import { stripNs, withNs } from './ids';
 import { CREATIVE_ORDER } from './creative-order';
-import { canonicalKey, parseComponents } from './components';
+import { canonicalKey, parseComponents, type Components } from './components';
 import type { ItemManifest } from './manifest';
+import { renderItem } from './render';
 
 /** A model reachable only through custom_model_data (how Nexo and similar plugins add items to vanilla ones). */
 export interface ItemVariant {
@@ -128,13 +129,36 @@ export function minecraftOrder(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+/** Whether items draw anything, by pack, then item and components; packs are replaced (not changed) on update. */
+const drawnCache = new WeakMap<Pack, Map<string, boolean>>();
+
+/**
+ * Whether an item draws anything: not an empty model, not only textures below the cutout (Nexo's invisible GUI
+ * buttons). Errors count as drawing something, so a broken item stays listed and shows its warning.
+ */
+function draws(pack: Pack, item: string, components: Components): boolean {
+  let cache = drawnCache.get(pack);
+  if (!cache) drawnCache.set(pack, (cache = new Map()));
+  const key = `${item}|${canonicalKey(components)}`;
+  let drawn = cache.get(key);
+  if (drawn === undefined) {
+    try {
+      drawn = renderItem(pack, item, { components }).quads.length > 0;
+    } catch {
+      drawn = true;
+    }
+    cache.set(key, drawn);
+  }
+  return drawn;
+}
+
 /** A definition's identity for duplicate detection: its JSON without tints (Nexo's older copies drop them). */
 function shape(def: unknown): string {
   return JSON.stringify(def, (k, v) => (k === 'tints' ? undefined : v));
 }
 
 /**
- * The items a pack defines, for pickers: item definitions (older-path duplicates with the same model hidden,
+ * The items a pack defines, for pickers, leaving out items that draw nothing: item definitions (older-path duplicates with the same model hidden,
  * keeping the shortest id) plus every custom_model_data variant as its own entry. With an item manifest, its visible
  * items lead (by their real ids, with names), and the definitions and variants they stand for are not repeated.
  */
@@ -154,7 +178,12 @@ export function listItems(pack: Pack, manifest?: ItemManifest): ItemListing {
     const plain = `${id.slice(0, id.indexOf(':') + 1)}${id.slice(slash + 1)}`;
     return shapes.has(plain) && shapes.get(plain) === shapes.get(id);
   };
-  const items = defs.map((d) => d.id).filter((id) => !isOlderCopy(id)).sort(minecraftOrder);
+  // Items that draw nothing (air, Nexo's spacers and invisible GUI buttons) are left out. Checking renders each
+  // item once per pack (under a second for all of vanilla), then the answer is cached.
+  const items = defs
+    .map((d) => d.id)
+    .filter((id) => !isOlderCopy(id) && draws(pack, id, {}))
+    .sort(minecraftOrder);
 
   const variants: ItemVariant[] = [];
   for (const id of items) {
@@ -167,6 +196,7 @@ export function listItems(pack: Pack, manifest?: ItemManifest): ItemListing {
       const components = cmdSnbt(cmd);
       if (seen.has(components)) continue;
       seen.add(components);
+      if (!draws(pack, id, parseComponents(components))) continue;
       variants.push({ item: id, components, label: `${id.slice(id.indexOf(':') + 1)} #${cmdLabel(cmd)}`, model });
     }
   }
@@ -174,7 +204,7 @@ export function listItems(pack: Pack, manifest?: ItemManifest): ItemListing {
 
   const key = (item: string, components: string) => `${item}|${canonicalKey(parseComponents(components))}`;
   const covered = new Set(manifest.items.map((i) => key(i.base, i.components)));
-  const visible = manifest.items.filter((i) => !i.hidden);
+  const visible = manifest.items.filter((i) => !i.hidden && draws(pack, i.base, parseComponents(i.components)));
   return {
     items: [...visible.map((i) => i.id), ...items.filter((id) => !manifest.byId.has(id))],
     variants: variants.filter((v) => !covered.has(key(v.item, v.components))),

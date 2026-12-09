@@ -9,7 +9,7 @@ import { generatedQuads, type GeneratedLayer } from './generated';
 import { loadTexture, MISSING_TEXTURE, type RGBAImage } from './textures';
 import { buildAtlas } from './atlas';
 import { separateCoplanar } from './coplanar';
-import { isTranslucent, toMeshQuads } from './mesh-quads';
+import { isInvisible, isTranslucent, toMeshQuads } from './mesh-quads';
 import { armourItemMesh, armourSlotOf, type ItemForm } from './form3d';
 import { assetPath, withNs } from './ids';
 import { specialSolids } from './special';
@@ -154,6 +154,13 @@ export function renderItem(pack: Pack, itemId: string, options: RenderOptions = 
     addPart(part);
     // 26.x item model transformation: moves this part (e.g. a bed's foot, a special model's placement)
     if (part.transform) for (let i = start; i < solids.length; i++) solids[i] = transformQuads(solids[i], part.transform);
+  }
+
+  // faces whose whole texture is below the cutout never show (Nexo's invisible GUI buttons): leave them out
+  const invisible = new Set([...images].filter(([, img]) => isInvisible(img)).map(([id]) => id));
+  if (invisible.size > 0) {
+    for (let i = 0; i < solids.length; i++) solids[i] = solids[i].filter((q) => !invisible.has(q.texture));
+    for (const id of invisible) images.delete(id);
   }
 
   const atlas = buildAtlas(images);

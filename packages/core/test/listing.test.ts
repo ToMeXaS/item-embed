@@ -76,7 +76,8 @@ describe.skipIf(!hasVanilla)('listItems (vanilla)', () => {
     expect(CREATIVE_ORDER.filter((id) => !ids.has(`minecraft:${id}`))).toEqual([]);
     const { items } = listItems(v);
     expect(items.slice(0, 3)).toEqual(['minecraft:oak_log', 'minecraft:oak_wood', 'minecraft:stripped_oak_log']);
-    expect(items.slice(CREATIVE_ORDER.length)).toEqual(expect.arrayContaining(['minecraft:air', 'minecraft:knowledge_book', 'minecraft:written_book']));
+    expect(items.slice(CREATIVE_ORDER.length)).toEqual(expect.arrayContaining(['minecraft:knowledge_book', 'minecraft:written_book']));
+    expect(items).not.toContain('minecraft:air'); // draws nothing
   });
 });
 
@@ -109,5 +110,36 @@ describe('listItems with an item manifest', () => {
 
   it('without a manifest: unchanged, no names', () => {
     expect(listItems(pack).names).toEqual({});
+  });
+});
+
+describe('listItems leaves out items that draw nothing', () => {
+  const ghost = makePng(1, 1, () => [255, 255, 255, 3]); // below the cutout: invisible in game
+  const invisiblePack = fixturePack({
+    [`${A}minecraft/models/item/generated.json`]: { parent: 'builtin/generated' },
+    [`${A}minecraft/models/item/feather.json`]: { parent: 'item/generated', textures: { layer0: 'item/feather' } },
+    [`${A}minecraft/models/uuid_ghost.json`]: { parent: 'item/generated', textures: { layer0: 'item/ghost' } },
+    [`${A}minecraft/textures/item/feather.png`]: makePng(1, 1, () => [1, 1, 1, 255]),
+    [`${A}minecraft/textures/item/ghost.png`]: ghost,
+    [`${A}minecraft/items/feather.json`]: {
+      model: { type: 'range_dispatch', property: 'custom_model_data', entries: [{ threshold: 1, model: model('uuid_ghost') }], fallback: model('item/feather') },
+    },
+    [`${A}nexo/items/empty.json`]: { model: { type: 'minecraft:empty' } },
+    [`${A}nexo/items/ghost_button.json`]: { model: model('uuid_ghost') },
+    [`${A}nexo/items/hat.json`]: { model: model('item/feather') },
+  });
+
+  it('hides empty models and models whose textures are all below the cutout', () => {
+    const { items, variants } = listItems(invisiblePack);
+    expect(items).toEqual(['minecraft:feather', 'nexo:hat']);
+    expect(variants).toEqual([]);
+  });
+
+  it('hides invisible manifest items too', () => {
+    const manifest = parseManifest(
+      { version: 1, items: [{ id: 'nexo:ghost_icon', base: 'feather', components: '{custom_model_data:{floats:[1.0f]}}' }, { id: 'nexo:hat', base: 'feather' }] },
+      invisiblePack,
+    );
+    expect(listItems(invisiblePack, manifest).items).toEqual(['nexo:hat', 'minecraft:feather']);
   });
 });
