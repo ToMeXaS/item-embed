@@ -41,15 +41,13 @@ pnpm e2e                # browser smoke test
 
 See `packs/README.md`. Select one in an embed with `?pack=<id>`.
 
-Each entry in `packs/packs.json` is one of:
+Each entry in `packs/packs.json` is a pack the ItemEmbed plugin uploads:
 
 - `{ "id": "srv", "upload": { "tokenEnv": "SRV_UPLOAD_TOKEN" } }`: uploaded through the API with that token, by the
   ItemEmbed plugin (`plugins/itemembed`). This is how custom items get rendered.
   - Use `PUT /api/packs/srv` with a zip, or multipart `pack` + `manifest`.
   - Use `PUT /api/packs/srv/manifest` for the manifest alone.
   - Uploads are stored in `DATA_DIR` (default `.data/`).
-- `{ "id": "local", "path": "packs/my-pack.zip" }`: a local zip or folder, for tests and development. It reloads by
-  itself when the file changes; set `"watch": false` to opt out.
 
 An item manifest (`{ "version": 1, "items": [{ "id", "name", "base", "components", "hidden" }] }`) gives custom
 items real ids and names: `item=nexo:forest_hat` works in embeds and the item list shows display names.

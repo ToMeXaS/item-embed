@@ -1,12 +1,10 @@
 # Resource packs
 
 Register packs in `packs.json`. Custom items come from the ItemEmbed plugin, which uploads Nexo's pack and item
-manifest to an `upload` pack (below). A local folder/zip (`path`, relative to this folder) also works, for tests and
-development:
+manifest to an `upload` pack (below); that is the only way packs get here:
 
     { "packs": [
-      { "id": "nexo-live", "upload": { "tokenEnv": "ITEMEMBED_TOKEN" } },
-      { "id": "myserver", "path": "myserver.zip", "parent": "vanilla" }
+      { "id": "nexo-live", "upload": { "tokenEnv": "ITEMEMBED_TOKEN" } }
     ] }
 
 - Only render-relevant files are kept (`pack.mcmeta`, `assets/*/{items,models,textures}`); zips over 512 MB

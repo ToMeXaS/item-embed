@@ -201,7 +201,7 @@
         <pre><code>curl -X PUT https://your-api/api/packs/nexo \
   -H "Authorization: Bearer $MY_TOKEN" \
   -F pack=@pack.zip -F manifest=@manifest.json</code></pre>
-        <p>A plain <code>application/zip</code> body works too, and <code>PUT /api/packs/&lt;id&gt;/manifest</code> updates only the item manifest. Uploads are validated before the live pack is replaced and are kept across restarts (<code>DATA_DIR</code>). Errors: <code>UNAUTHORIZED</code>, <code>FORBIDDEN</code>, <code>PACK_TOO_LARGE</code>, <code>BAD_PACK</code>, <code>BAD_MANIFEST</code>, <code>RATE_LIMITED</code>. Packs registered by local <code>path</code> reload by themselves when the file changes (opt out with <code>"watch": false</code>).</p>
+        <p>A plain <code>application/zip</code> body works too, and <code>PUT /api/packs/&lt;id&gt;/manifest</code> updates only the item manifest. Uploads are validated before the live pack is replaced and are kept across restarts (<code>DATA_DIR</code>). Errors: <code>UNAUTHORIZED</code>, <code>FORBIDDEN</code>, <code>PACK_TOO_LARGE</code>, <code>BAD_PACK</code>, <code>BAD_MANIFEST</code>, <code>RATE_LIMITED</code>.</p>
         <h3>Item manifest</h3>
         <p>A manifest gives a pack's custom items their real ids and names, so <code>item=nexo:forest_hat</code> works in embeds and the item list shows <em>Forest Hat</em> instead of <code>feather #3</code>:</p>
         <pre><code>{ "version": 1, "items": [

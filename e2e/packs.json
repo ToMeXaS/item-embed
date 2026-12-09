@@ -1,6 +1,6 @@
 {
   "packs": [
-    { "id": "fixtures", "path": "fixtures/render-pack" },
+    { "id": "fixtures", "upload": { "tokenEnv": "E2E_UPLOAD_TOKEN" } },
     { "id": "uploads", "upload": { "tokenEnv": "E2E_UPLOAD_TOKEN" } }
   ]
 }

@@ -1,14 +1,32 @@
 import { defineConfig, devices } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
+import { zipSync } from 'fflate';
 
-/** e2e pack registry: render-artifact fixtures + the local Nexo pack (skipped by its test if unreachable). */
+/** e2e pack registry: packs uploaded as the ItemEmbed plugin would (fixtures, uploads). */
 const PACKS_CONFIG = fileURLToPath(new URL('./e2e/packs.json', import.meta.url));
-/** Uploads go to a fresh directory each run; the uploadable e2e pack's token. */
+/** Uploads go to a fresh directory each run; the uploadable e2e packs' token. */
 const DATA_DIR = mkdtempSync(join(tmpdir(), 'mcr-e2e-data-'));
 export const E2E_UPLOAD_TOKEN = 'e2e-upload-token';
+
+/** Every file under `dir`, by its zip path. */
+function filesOf(dir: string, root = dir, out: Record<string, Uint8Array> = {}): Record<string, Uint8Array> {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) filesOf(path, root, out);
+    else out[relative(root, path).split(sep).join('/')] = new Uint8Array(readFileSync(path));
+  }
+  return out;
+}
+
+// The render-artifact fixtures, stored as if uploaded earlier: the server serves them as pack "fixtures" at start-up.
+mkdirSync(join(DATA_DIR, 'packs', 'fixtures'), { recursive: true });
+writeFileSync(
+  join(DATA_DIR, 'packs', 'fixtures', 'pack.zip'),
+  zipSync(filesOf(fileURLToPath(new URL('./e2e/fixtures/render-pack', import.meta.url)))),
+);
 
 export default defineConfig({
   testDir: 'e2e',

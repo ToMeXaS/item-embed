@@ -6,7 +6,6 @@ import { buildApp } from './app';
 import { SkinResolver } from './skins';
 import { rendererVersion } from './version';
 import { packFromUpload, UploadStore } from './upload-store';
-import { watchPack } from './watch';
 import { LayeredPack, parseManifest } from '@mcr/core';
 import { fileURLToPath } from 'node:url';
 
@@ -26,36 +25,19 @@ const uploadTokens = new Map<string, string | undefined>();
 
 for (const p of config.packs) {
   const parent = p.parent ?? 'vanilla';
-  if (p.upload) {
-    // uploaded through the API: the last upload from DATA_DIR (empty until the first one)
-    const token = process.env[p.upload.tokenEnv] || undefined;
-    if (!token) console.warn(`pack ${p.id}: ${p.upload.tokenEnv} is not set; uploads to it are refused`);
-    uploadTokens.set(p.id, token);
-    const stored = store.load(p.id);
-    const pack = packFromUpload(p.id, stored.zip, stored.manifest);
-    let manifest;
-    try {
-      manifest = stored.manifest !== undefined ? parseManifest(stored.manifest, new LayeredPack(p.id, [pack, registry.get(parent)])) : undefined;
-    } catch (e) {
-      console.warn(`pack ${p.id}: stored manifest ignored: ${(e as Error).message}`);
-    }
-    registry.add(pack, parent, manifest);
-    continue;
+  // the plugin's last upload from DATA_DIR (empty until the first one)
+  const token = process.env[p.upload.tokenEnv] || undefined;
+  if (!token) console.warn(`pack ${p.id}: ${p.upload.tokenEnv} is not set; uploads to it are refused`);
+  uploadTokens.set(p.id, token);
+  const stored = store.load(p.id);
+  const pack = packFromUpload(p.id, stored.zip, stored.manifest);
+  let manifest;
+  try {
+    manifest = stored.manifest !== undefined ? parseManifest(stored.manifest, new LayeredPack(p.id, [pack, registry.get(parent)])) : undefined;
+  } catch (e) {
+    console.warn(`pack ${p.id}: stored manifest ignored: ${(e as Error).message}`);
   }
-  // a local folder or zip (tests, development)
-  const path = p.path!;
-  registry.add(loadPackFromPath(p.id, path), parent);
-  if (p.watch !== false) {
-    // reload when the file changes (e.g. /nexo reload rewriting plugins/Nexo/pack/pack.zip); keep the last good copy
-    watchPack(path, () => {
-      try {
-        registry.replace(loadPackFromPath(p.id, path));
-        console.log(`pack ${p.id}: reloaded from ${path}`);
-      } catch (e) {
-        console.warn(`pack ${p.id}: reload failed, keeping the previous version: ${(e as Error).message}`);
-      }
-    });
-  }
+  registry.add(pack, parent, manifest);
 }
 
 const vanilla = registry.get('vanilla');
