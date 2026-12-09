@@ -1,0 +1,20 @@
+name: ItemEmbed
+version: '${version}'
+main: lt.tomexas.itemembed.ItemEmbedPlugin
+api-version: '26.3'
+authors: [ ToMeXaS ]
+description: Keeps the item embed API in sync with Nexo and serves item icons to other plugins
+depend:
+  - Nexo
+libraries:
+  - org.jetbrains.kotlin:kotlin-stdlib:2.5.0
+commands:
+  itemembed:
+    description: Sync Nexo items to the item API, or show the last sync
+    usage: /<command> <sync|status>
+    aliases: [ ie ]
+    permission: itemembed.admin
+permissions:
+  itemembed.admin:
+    description: Use /itemembed
+    default: op

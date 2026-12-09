@@ -1,0 +1,17 @@
+# ItemEmbed: keeps the item embed API in sync with your Nexo items.
+
+# The item API (this server must be able to reach it).
+api-url: "http://localhost:3000"
+
+# The uploadable pack on that API (declared there with "upload": { "tokenEnv": ... } in packs/packs.json).
+pack-id: "nexo"
+
+# That pack's upload token. Leave empty and set the ITEMEMBED_TOKEN environment variable instead to keep it out of
+# this file; the environment variable wins when both are set.
+upload-token: ""
+
+# Upload after every Nexo pack generation (server start and /nexo reload). /itemembed sync always works.
+auto-sync: true
+
+# Item icons kept in memory for other plugins.
+icon-cache-size: 512
