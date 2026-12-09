@@ -37,7 +37,9 @@ export async function fetchClient(version, { libraries = false } = {}) {
   if (!entry) throw new Error(`version ${version} not in Mojang manifest`);
   const meta = await getJson(entry.url);
   const jar = await download(meta.downloads.client.url, meta.downloads.client.sha1, join(dir, 'client.jar'));
-  const mappingsFile = await download(meta.downloads.client_mappings.url, meta.downloads.client_mappings.sha1, join(dir, 'client.txt'));
+  // Since 26.1 Mojang ships unobfuscated jars and no mappings: names in the jar are the official ones.
+  const m = meta.downloads.client_mappings;
+  const mappingsFile = m ? await download(m.url, m.sha1, join(dir, 'client.txt')) : undefined;
   const libs = [];
   if (libraries) {
     for (const lib of meta.libraries) {
@@ -46,18 +48,20 @@ export async function fetchClient(version, { libraries = false } = {}) {
       libs.push(await download(a.url, a.sha1, join(dir, 'libs', basename(a.path))));
     }
   }
-  return { dir, jar, libs, mappings: readFileSync(mappingsFile, 'utf8').split(/\r?\n/) };
+  return { dir, jar, libs, mappings: mappingsFile ? readFileSync(mappingsFile, 'utf8').split(/\r?\n/) : null };
 }
 
-/** Obfuscated name of an official class (`a.b.C` or `a.b.C$D`). */
+/** Obfuscated name of an official class (`a.b.C` or `a.b.C$D`); the official name itself for unobfuscated jars. */
 export function obfClass(mappings, official) {
+  if (!mappings) return official;
   const line = mappings.find((l) => l.startsWith(`${official} -> `));
   if (!line) throw new Error(`class ${official} not in mappings`);
   return line.split(' -> ')[1].replace(':', '');
 }
 
-/** Obfuscated name of an official member (method name or field name) of an official class. */
+/** Obfuscated name of an official member (method or field) of an official class; itself for unobfuscated jars. */
 export function obfMember(mappings, official, member) {
+  if (!mappings) return member;
   let i = mappings.findIndex((l) => l.startsWith(`${official} -> `));
   if (i < 0) throw new Error(`class ${official} not in mappings`);
   for (i++; i < mappings.length && /^[ #]/.test(mappings[i]); i++) {

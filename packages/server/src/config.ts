@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 export interface PackConfig { id: string; path?: string; url?: string; parent?: string; refreshSeconds?: number }
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+/** The Minecraft version the renderer targets (minecraft-version.json at the repo root). */
+const MC_VERSION: string = JSON.parse(readFileSync(resolve(ROOT, 'minecraft-version.json'), 'utf8')).minecraft;
 const ID_RE = /^[a-z0-9_-]{1,64}$/;
 const MIN_REFRESH_SECONDS = 10;
 
@@ -51,7 +53,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
   const packs = existsSync(packsFile) ? parsePackConfigs(JSON.parse(readFileSync(packsFile, 'utf8')), dirname(packsFile)) : [];
   return {
     port: Number(env.PORT ?? 3000),
-    vanillaDir: resolve(env.VANILLA_DIR ?? resolve(ROOT, '.cache/vanilla-1.21.11')),
+    vanillaDir: resolve(env.VANILLA_DIR ?? resolve(ROOT, `.cache/vanilla-${MC_VERSION}`)),
     viewerDir: resolve(env.VIEWER_DIR ?? resolve(ROOT, 'packages/viewer/dist')),
     /** Last good copy of each URL-backed pack. */
     packCacheDir: resolve(env.PACK_CACHE_DIR ?? resolve(ROOT, '.cache/packs')),

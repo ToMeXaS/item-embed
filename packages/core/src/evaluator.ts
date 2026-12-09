@@ -4,19 +4,23 @@ import { RenderError } from './errors';
 import { conditionProperty, rangeProperty, selectProperty } from './properties';
 import type { Components } from './components';
 import type { DisplayContext, Warning } from './types';
+import type { Mat4 } from './player/mat4';
+import { composeTransforms, transformationMatrix } from './transformation';
 
 export interface EvalContext { components: Components; display: DisplayContext; use: number }
 export interface TintSource { type: string; [key: string]: unknown }
+/** Item model nodes may carry a transformation (26.x); a part gets the composed matrix of its node and ancestors. */
+interface Placed { transform?: Mat4 }
 export type ResolvedPart =
-  | { kind: 'model'; model: string; tints: TintSource[] }
-  | {
+  | ({ kind: 'model'; model: string; tints: TintSource[] } & Placed)
+  | ({
       kind: 'placeholder';
       reason: 'special' | 'missing';
       /** a special model's base model (display transforms, particle/icon) */
       base?: string;
       /** a special model's renderer settings (its model object: type, texture, kind…) */
       special?: Record<string, unknown>;
-    };
+    } & Placed);
 
 type Node = Record<string, unknown>;
 const MAX_NESTING = 64;
@@ -35,21 +39,23 @@ export function evaluateItem(pack: Pack, itemId: string, ctx: EvalContext): { pa
   if (!isNode(def) || def.model === undefined) throw new RenderError('UNKNOWN_ITEM', `no item definition for ${id} in pack ${pack.id}`);
   const parts: ResolvedPart[] = [];
   const warnings: Warning[] = [];
-  evalNode(def.model, ctx, parts, warnings, 0);
+  evalNode(def.model, ctx, parts, warnings, 0, undefined);
   return { parts, warnings };
 }
 
-function evalNode(node: unknown, ctx: EvalContext, parts: ResolvedPart[], warnings: Warning[], depth: number): void {
+function evalNode(node: unknown, ctx: EvalContext, parts: ResolvedPart[], warnings: Warning[], depth: number, parent: Mat4 | undefined): void {
   if (depth > MAX_NESTING) throw new RenderError('INTERNAL', `item model nested deeper than ${MAX_NESTING}`);
-  const next = (n: unknown) => evalNode(n, ctx, parts, warnings, depth + 1);
+  const transform = isNode(node) ? composeTransforms(parent, transformationMatrix(node.transformation)) : parent;
+  const placed = transform ? { transform } : {};
+  const next = (n: unknown) => evalNode(n, ctx, parts, warnings, depth + 1, transform);
   if (!isNode(node)) {
-    parts.push({ kind: 'placeholder', reason: 'missing' });
+    parts.push({ kind: 'placeholder', reason: 'missing', ...placed });
     warnings.push({ code: 'MISSING_MODEL', message: 'item model branch has no model (missing fallback)' });
     return;
   }
   switch (stripNs(String(node.type))) {
     case 'model':
-      parts.push({ kind: 'model', model: withNs(String(node.model)), tints: Array.isArray(node.tints) ? (node.tints as TintSource[]) : [] });
+      parts.push({ kind: 'model', model: withNs(String(node.model)), tints: Array.isArray(node.tints) ? (node.tints as TintSource[]) : [], ...placed });
       return;
     case 'composite':
       for (const child of toArray(node.models ?? [])) next(child);
@@ -85,11 +91,12 @@ function evalNode(node: unknown, ctx: EvalContext, parts: ResolvedPart[], warnin
         reason: 'special',
         special: isNode(node.model) ? node.model : { type: 'unknown' },
         ...(typeof node.base === 'string' ? { base: withNs(node.base) } : {}),
+        ...placed,
       });
       return;
     }
     default:
-      parts.push({ kind: 'placeholder', reason: 'missing' });
+      parts.push({ kind: 'placeholder', reason: 'missing', ...placed });
       warnings.push({ code: 'MISSING_MODEL', message: `unknown item model type "${String(node.type)}"` });
   }
 }

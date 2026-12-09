@@ -1,43 +1,20 @@
 // Regenerates packages/core/src/creative-order.ts: Minecraft's creative-inventory item order for VERSION.
 //
-// Minecraft defines that order only in code (CreativeModeTabs), so this reads it from the client jar: javap
-// disassembles CreativeModeTabs, Items and Blocks, and Mojang's official mappings turn the obfuscated names back
-// into real ones. Tabs are walked in registration order (Building Blocks → … → Spawn Eggs → Operator), following
-// helper methods and lambdas; each item's id comes from its registration in Items/Blocks.
+// Minecraft defines that order only in code (CreativeModeTabs), so it comes from the client jar:
+// - unobfuscated jars (26.1+): run the game's own creative tabs after loading the vanilla data pack like a server
+//   (scripts/creative-order/CreativeOrder.java) and read what they list;
+// - obfuscated jars (before 26.1): disassemble CreativeModeTabs, Items and Blocks with javap and Mojang's mappings,
+//   walking the tabs in registration order through helpers and lambdas.
 //
-// Needs a JDK (javap): set JAVA_HOME, or have javap on PATH. Usage: node scripts/creative-order.mjs
-import { createHash } from 'node:crypto';
-import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+// Needs a JDK (javac/java/javap): set JAVA_HOME, or have them on PATH. Usage: pnpm creative-order
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fetchClient, jdkTool, obfClass, ROOT } from './mc-client.mjs';
 
-const VERSION = '1.21.11';
-const MANIFEST = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json';
-const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const WORK = join(ROOT, '.cache', `creative-order-${VERSION}`);
+const VERSION = JSON.parse(readFileSync(new URL('../minecraft-version.json', import.meta.url), 'utf8')).minecraft;
 const OUT = join(ROOT, 'packages', 'core', 'src', 'creative-order.ts');
-
-async function download(url, sha1, file) {
-  if (existsSync(file) && createHash('sha1').update(readFileSync(file)).digest('hex') === sha1) return;
-  console.log(`downloading ${url}`);
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`GET ${url} → ${res.status}`);
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  const actual = createHash('sha1').update(bytes).digest('hex');
-  if (actual !== sha1) throw new Error(`${file}: sha1 ${actual} != ${sha1}`);
-  writeFileSync(file, bytes);
-}
-
-function javapPath() {
-  const exe = process.platform === 'win32' ? 'javap.exe' : 'javap';
-  if (process.env.JAVA_HOME && existsSync(join(process.env.JAVA_HOME, 'bin', exe))) return join(process.env.JAVA_HOME, 'bin', exe);
-  // `java -XshowSettings:properties` prints java.home (to stderr); the JDK's javap sits next to it
-  const props = spawnSync('java', ['-XshowSettings:properties', '-version'], { encoding: 'utf8' });
-  const home = /java\.home = (.+)/.exec(`${props.stdout ?? ''}${props.stderr ?? ''}`)?.[1]?.trim();
-  if (home && existsSync(join(home, 'bin', exe))) return join(home, 'bin', exe);
-  return exe; // hope it's on PATH
-}
 
 // ---------------------------------------------------------------- extraction
 
@@ -181,36 +158,48 @@ export function extractCreativeOrder({ tabs: javap, items: itemsCode, blocks: bl
 
 // ---------------------------------------------------------------- main
 
-async function main() {
-  mkdirSync(WORK, { recursive: true });
-  const manifest = await (await fetch(MANIFEST)).json();
-  const entry = manifest.versions.find((v) => v.id === VERSION);
-  if (!entry) throw new Error(`version ${VERSION} not in Mojang manifest`);
-  const version = await (await fetch(entry.url)).json();
-  const jar = join(WORK, 'client.jar'), map = join(WORK, 'client.txt');
-  await download(version.downloads.client.url, version.downloads.client.sha1, jar);
-  await download(version.downloads.client_mappings.url, version.downloads.client_mappings.sha1, map);
+/**
+ * Unobfuscated jars (26.1+): run the game's own creative tabs (scripts/creative-order/CreativeOrder.java) and read
+ * the order they produce. Robust to however Mojang structures the tab code.
+ */
+function runCreativeTabs(dir, jar, libs) {
+  const work = join(dir, 'creative-order');
+  mkdirSync(work, { recursive: true });
+  const sep = process.platform === 'win32' ? ';' : ':';
+  const classpath = [jar, ...libs].join(sep);
+  execFileSync(jdkTool('javac'), ['-cp', classpath, '-d', join(work, 'classes'), join(ROOT, 'scripts', 'creative-order', 'CreativeOrder.java')], { stdio: 'inherit' });
+  const out = join(work, 'order.json');
+  // run inside the cache: Minecraft's logging writes logs/ to the working directory
+  execFileSync(jdkTool('java'), ['-cp', [join(work, 'classes'), classpath].join(sep), 'mcrdump.CreativeOrder', out], { cwd: work, stdio: 'ignore' });
+  return JSON.parse(readFileSync(out, 'utf8')).map((id) => id.replace(/^minecraft:/, ''));
+}
 
-  const mappings = readFileSync(map, 'utf8').split(/\r?\n/);
-  const obf = (official) => mappings.find((l) => l.startsWith(`${official} -> `))?.split(' -> ')[1].replace(':', '');
-  const javap = javapPath();
-  const disassemble = (cls, verbose) =>
-    execFileSync(javap, [...(verbose ? ['-v'] : []), '-c', '-p', '-cp', jar, cls], { encoding: 'utf8', maxBuffer: 1 << 28 }).split(/\r?\n/);
-
+/** Obfuscated jars (before 26.1): read the order from CreativeModeTabs' bytecode with Mojang's mappings. */
+function readCreativeTabs(jar, mappings) {
+  const javap = jdkTool('javap');
+  const disassemble = (official, verbose) =>
+    execFileSync(javap, [...(verbose ? ['-v'] : []), '-c', '-p', '-cp', jar, obfClass(mappings, official)], { encoding: 'utf8', maxBuffer: 1 << 28 }).split(/\r?\n/);
   const { order, perTab, unresolved } = extractCreativeOrder({
-    tabs: disassemble(obf('net.minecraft.world.item.CreativeModeTabs'), true),
-    items: disassemble(obf('net.minecraft.world.item.Items'), false),
-    blocks: disassemble(obf('net.minecraft.world.level.block.Blocks'), false),
+    tabs: disassemble('net.minecraft.world.item.CreativeModeTabs', true),
+    items: disassemble('net.minecraft.world.item.Items', false),
+    blocks: disassemble('net.minecraft.world.level.block.Blocks', false),
     mappings,
   });
   console.log(perTab);
   if (unresolved.length) throw new Error(`unresolved: ${unresolved.join(', ')}`);
+  return order;
+}
+
+async function main() {
+  const probe = await fetchClient(VERSION);
+  const { dir, jar, libs, mappings } = probe.mappings ? probe : await fetchClient(VERSION, { libraries: true });
+  const order = mappings ? readCreativeTabs(jar, mappings) : runCreativeTabs(dir, jar, libs);
   if (order.length < 1000) throw new Error(`only ${order.length} items found; the extraction needs updating`);
 
   const body = order.map((id) => `  '${id}',`).join('\n');
   writeFileSync(
     OUT,
-    `// Generated by scripts/creative-order.mjs from the Minecraft ${VERSION} client (CreativeModeTabs + Mojang mappings).\n` +
+    `// Generated by scripts/creative-order.mjs from the Minecraft ${VERSION} client (CreativeModeTabs).\n` +
       `// Do not edit by hand: re-run \`pnpm creative-order\`.\n\n` +
       `/** Item ids (without namespace) in Minecraft ${VERSION}'s creative-inventory order, tab by tab, first appearance. */\n` +
       `export const CREATIVE_ORDER: readonly string[] = [\n${body}\n];\n`,

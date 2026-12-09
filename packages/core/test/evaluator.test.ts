@@ -105,7 +105,7 @@ describe('evaluateItem', () => {
   });
 });
 
-describe.skipIf(!hasVanilla)('evaluateItem (vanilla 1.21.11)', () => {
+describe.skipIf(!hasVanilla)('evaluateItem (vanilla)', () => {
   const v = () => vanillaPack();
   it('diamond sword', () => {
     expect(models(evaluateItem(v(), 'diamond_sword', ctx()))).toEqual(['minecraft:item/diamond_sword']);

@@ -6,28 +6,31 @@ import { fixturePack, makePng } from './helpers';
 import { hasVanilla, vanillaPack } from './vanilla';
 
 const A = 'assets/minecraft/';
-const special = (model: Record<string, unknown>, base: string) => ({ model: { type: 'minecraft:special', base, model } });
+/** A special item; 26.x places the model with the item definition's transformation (values as in vanilla 26.3). */
+const special = (model: Record<string, unknown>, base: string, transformation?: Record<string, unknown>) => ({
+  model: { type: 'minecraft:special', base, model, ...(transformation ? { transformation } : {}) },
+});
+const SHULKER_T = { left_rotation: [1, 0, 0, 0], scale: [0.9995, 0.9995, 0.9995], translation: [0.5, 1.4995, 0.5] };
+const HEAD_T = { left_rotation: [1, 0, 0, 0], translation: [0.5, 0, 0.5] };
+const BANNER_T = { scale: [0.6666667, -0.6666667, -0.6666667], translation: [0.5, 0, 0.5] };
 const GUI = { rotation: [30, 45, 0], translation: [0, 0, 0], scale: [0.625, 0.625, 0.625] };
 const tex = (w: number, h: number) => makePng(w, h, () => [150, 100, 50, 255]);
 const pack = fixturePack({
   [`${A}items/chest.json`]: special({ type: 'minecraft:chest', texture: 'minecraft:normal' }, 'minecraft:item/chest'),
   [`${A}models/item/chest.json`]: { textures: { particle: 'block/oak_planks' }, display: { gui: GUI } },
   [`${A}textures/entity/chest/normal.png`]: tex(64, 64),
-  [`${A}items/red_shulker_box.json`]: special({ type: 'minecraft:shulker_box', texture: 'minecraft:shulker_red' }, 'minecraft:item/shulker'),
+  [`${A}items/red_shulker_box.json`]: special({ type: 'minecraft:shulker_box', texture: 'minecraft:shulker_red' }, 'minecraft:item/shulker', SHULKER_T),
   [`${A}models/item/shulker.json`]: { display: { gui: GUI } },
   [`${A}textures/entity/shulker/shulker_red.png`]: tex(64, 64),
-  [`${A}items/red_bed.json`]: special({ type: 'minecraft:bed', texture: 'minecraft:red' }, 'minecraft:item/bed'),
-  [`${A}models/item/bed.json`]: { display: { gui: GUI } },
-  [`${A}textures/entity/bed/red.png`]: tex(64, 64),
-  [`${A}items/skeleton_skull.json`]: special({ type: 'minecraft:head', kind: 'skeleton' }, 'minecraft:item/skull'),
+  [`${A}items/skeleton_skull.json`]: special({ type: 'minecraft:head', kind: 'skeleton' }, 'minecraft:item/skull', HEAD_T),
   [`${A}models/item/skull.json`]: { display: { gui: GUI } },
   [`${A}textures/entity/skeleton/skeleton.png`]: tex(64, 32),
   [`${A}items/mystery.json`]: special({ type: 'minecraft:mystery' }, 'minecraft:item/skull'),
-  [`${A}textures/entity/banner_base.png`]: tex(64, 64),
+  [`${A}textures/entity/banner/banner_base.png`]: tex(64, 64),
   [`${A}textures/entity/banner/base.png`]: tex(64, 64),
   [`${A}textures/entity/banner/creeper.png`]: tex(64, 64),
-  [`${A}textures/entity/shield_base.png`]: tex(64, 64),
-  [`${A}textures/entity/shield_base_nopattern.png`]: tex(64, 64),
+  [`${A}textures/entity/shield/shield_base.png`]: tex(64, 64),
+  [`${A}textures/entity/shield/shield_base_nopattern.png`]: tex(64, 64),
   [`${A}textures/entity/shield/base.png`]: tex(64, 64),
   [`${A}textures/entity/shield/creeper.png`]: tex(64, 64),
   [`${A}textures/entity/decorated_pot/decorated_pot_base.png`]: tex(64, 64),
@@ -35,11 +38,11 @@ const pack = fixturePack({
   [`${A}textures/entity/decorated_pot/angler_pottery_pattern.png`]: tex(64, 64),
   [`${A}textures/entity/player/wide/steve.png`]: tex(64, 64),
   [`${A}textures/entity/copper_golem/copper_golem.png`]: tex(64, 64),
-  [`${A}items/red_banner.json`]: special({ type: 'minecraft:banner', color: 'red' }, 'minecraft:item/skull'),
+  [`${A}items/red_banner.json`]: special({ type: 'minecraft:banner', color: 'red' }, 'minecraft:item/skull', BANNER_T),
   [`${A}items/shield.json`]: special({ type: 'minecraft:shield' }, 'minecraft:item/skull'),
   [`${A}items/decorated_pot.json`]: special({ type: 'minecraft:decorated_pot' }, 'minecraft:item/skull'),
-  [`${A}items/player_head.json`]: special({ type: 'minecraft:player_head' }, 'minecraft:item/skull'),
-  [`${A}items/copper_golem_statue.json`]: special({ type: 'minecraft:copper_golem_statue', pose: 'sitting', texture: 'minecraft:textures/entity/copper_golem/copper_golem.png' }, 'minecraft:item/skull'),
+  [`${A}items/player_head.json`]: special({ type: 'minecraft:player_head' }, 'minecraft:item/skull', HEAD_T),
+  [`${A}items/copper_golem_statue.json`]: special({ type: 'minecraft:copper_golem_statue', pose: 'sitting', texture: 'minecraft:textures/entity/copper_golem/copper_golem.png' }, 'minecraft:item/skull', { scale: [1, -1, -1], translation: [0.5, 1.5, 0.5] }),
 });
 
 function bounds(m: ItemMesh) {
@@ -81,16 +84,6 @@ describe('special models (entity-model items)', () => {
       expect(Math.abs(b.min[a] - 0.004)).toBeLessThan(0.02);
       expect(Math.abs(b.max[a] - 15.996)).toBeLessThan(0.02);
     }
-    expect(m.quads.every(facesOutward)).toBe(true);
-  });
-
-  it('bed: head and foot pieces, two blocks long and 9px high', () => {
-    const m = renderItem(pack, 'red_bed');
-    expect(m.warnings).toEqual([]);
-    const b = bounds(m);
-    expect(b.max[1]).toBeCloseTo(9, 3);
-    expect(b.min[1]).toBeCloseTo(0, 3);
-    expect(b.max[2] - b.min[2]).toBeCloseTo(32, 3);
     expect(m.quads.every(facesOutward)).toBe(true);
   });
 

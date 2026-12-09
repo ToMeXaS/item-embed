@@ -1,15 +1,15 @@
 // Regenerates packages/core/src/entity-models.json: the exact geometry of the entity models Minecraft's special
-// item renderers draw (chests, shulker boxes, beds, banners, heads, shield, trident, conduit, decorated pot,
+// item renderers draw (chests, shulker boxes, banners, heads, shield, trident, conduit, decorated pot,
 // copper golem statue). Minecraft builds these in code, so this runs the game's own layer functions once (Java,
 // with the client jar and its libraries) and saves the parts, cubes and poses they produce.
 //
 // Needs a JDK (javac + java): set JAVA_HOME, or have them on PATH. Usage: pnpm entity-models
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fetchClient, jdkTool, obfClass, obfMember, ROOT } from './mc-client.mjs';
 
-const VERSION = '1.21.11';
+const VERSION = JSON.parse(readFileSync(new URL('../minecraft-version.json', import.meta.url), 'utf8')).minecraft;
 const OUT = join(ROOT, 'packages', 'core', 'src', 'entity-models.json');
 
 const P = 'net.minecraft.client.model';
@@ -18,8 +18,6 @@ const R = 'net.minecraft.client.renderer.blockentity';
 const MODELS = {
   shulker_box: [`${P}.monster.shulker.ShulkerModel`, 'createBoxLayer'],
   chest: [`${P}.object.chest.ChestModel`, 'createSingleBodyLayer'],
-  bed_head: [`${R}.BedRenderer`, 'createHeadLayer'],
-  bed_foot: [`${R}.BedRenderer`, 'createFootLayer'],
   trident: [`${P}.object.projectile.TridentModel`, 'createLayer'],
   conduit_shell: [`${R}.ConduitRenderer`, 'createShellLayer'],
   skull_mob: [`${P}.object.skull.SkullModel`, 'createMobHeadLayer'],

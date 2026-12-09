@@ -1,7 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
-test.skip(!existsSync('.cache/vanilla-1.21.11/assets/minecraft/items'), 'run `pnpm fetch-vanilla` first');
+const MC_VERSION = JSON.parse(readFileSync('minecraft-version.json', 'utf8')).minecraft as string;
+
+test.skip(!existsSync(`.cache/vanilla-${MC_VERSION}/assets/minecraft/items`), 'run `pnpm fetch-vanilla` first');
 
 test('picking an item from the inventory grid updates the preview and the embed code', async ({ page }) => {
   await page.goto('/api');

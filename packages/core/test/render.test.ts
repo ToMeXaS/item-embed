@@ -82,7 +82,7 @@ describe('renderItem', () => {
 });
 
 describe.skipIf(!hasVanilla)('renderItem vanilla sweep', () => {
-  it('every 1.21.11 item resolves; every non-special item has geometry', { timeout: 120_000 }, () => {
+  it('every vanilla item resolves; every non-special item has geometry', { timeout: 120_000 }, () => {
     const v = vanillaPack();
     const ids = v.list('assets/minecraft/items/').map((p) => `minecraft:${p.slice('assets/minecraft/items/'.length, -'.json'.length)}`);
     expect(ids.length).toBeGreaterThan(1000);

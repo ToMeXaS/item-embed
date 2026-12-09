@@ -1,6 +1,6 @@
 # Minecraft item renderer
 
-Embeddable 3D viewer and API for Minecraft 1.21.11 items.
+Embeddable 3D viewer and API for Minecraft 26.3 items (the version is set in `minecraft-version.json`).
 
 ```html
 <iframe src="https://YOUR-HOST/embed/?item=diamond_sword" width="320" height="320" style="border:0"></iframe>
@@ -12,7 +12,7 @@ Full reference: `/api` on a running server.
 
 ```bash
 pnpm install
-pnpm fetch-vanilla      # downloads the 1.21.11 client jar from Mojang into .cache/ (not committed)
+pnpm fetch-vanilla      # downloads the client jar (version from minecraft-version.json) from Mojang into .cache/ (not committed)
 pnpm test               # unit tests (vanilla tests skip without the cache)
 pnpm build && pnpm start
 # http://localhost:3000/api

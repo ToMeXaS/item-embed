@@ -9,8 +9,9 @@ import ENTITY_MODELS from './entity-models.json';
 
 /**
  * Minecraft's special item models (`"type": "minecraft:special"`): items drawn by an entity model the game builds
- * in code (chests, shulker boxes, beds, heads, shield, trident, conduit). The geometry is the game's own, baked
- * by scripts/entity-models.mjs; each renderer's placement is ported from its special renderer.
+ * in code (chests, shulker boxes, banners, heads, shield, trident, conduit, pots, statues). The geometry is the game's own, baked
+ * by scripts/entity-models.mjs; the item definition's transformation places it (26.x), and this file does only what the
+ * game's special renderers still do in code (resting poses, textures, the shield and trident flip).
  */
 
 interface BakedPolygon { v: number[][]; n: number[] }
@@ -121,60 +122,58 @@ function potSide(item: string | undefined): string {
 
 const GOLEM_POSES: Record<string, string> = { standing: 'copper_golem', sitting: 'copper_golem_sitting', running: 'copper_golem_running', star: 'copper_golem_star' };
 
-/** Quads for a special model node, or undefined when its type is not supported (yet). */
+/**
+ * Quads for a special model node, or undefined when its type is not supported (yet). Minecraft 26.x: a special
+ * model's placement in the item comes from the item definition's `transformation` (applied by renderItem), so this
+ * only does what the 26.x renderers still do in code: the model, its resting pose, its textures, and the flip the
+ * shield and trident renderers keep.
+ */
 export function specialSolids(node: Record<string, unknown>, components: Components = {}): SpecialResult | undefined {
   const warnings: Warning[] = [];
   const done = (solids: Quad[][]): SpecialResult => ({ solids, warnings });
+  const none = T(0, 0, 0);
   switch (stripNs(String(node.type ?? ''))) {
     case 'chest': {
       // ChestSpecialRenderer: the model as-is; ChestModel.setupAnim: lid xRot = −openness · π/2
       const openness = num(node.openness, 0);
       const lid = { xRot: -openness * Math.PI / 2 };
-      return done(modelSolids('chest', T(0, 0, 0), entityTexture('entity/chest', node.texture, 'normal'), { lid, lock: lid }));
+      return done(modelSolids('chest', none, entityTexture('entity/chest', node.texture, 'normal'), { lid, lock: lid }));
     }
     case 'shulker_box': {
-      // ShulkerBoxRenderer.prepareModel (orientation up): centre, 0.9995, flip, down a block; setupAnim opens the lid
+      // ShulkerBoxRenderer.submit: no placement of its own; setupAnim opens the lid
       const openness = num(node.openness, 0);
-      const m = compose(T(0.5, 0.5, 0.5), S(0.9995, 0.9995, 0.9995), S(1, -1, -1), T(0, -1, 0));
-      return done(modelSolids('shulker_box', m, entityTexture('entity/shulker', node.texture, 'shulker'), {
+      return done(modelSolids('shulker_box', none, entityTexture('entity/shulker', node.texture, 'shulker'), {
         lid: { y: 24 - openness * 0.5 * 16, yRot: openness * 270 * DEG },
       }));
     }
-    case 'bed': {
-      // BedRenderer.submitSpecial: head and foot facing south, each placed by preparePose
-      const piece = (foot: boolean) => compose(T(0, 0.5625, foot ? -1 : 0), rotationX(90 * DEG), T(0.5, 0.5, 0.5), rotationZ(180 * DEG), T(-0.5, -0.5, -0.5));
-      const texture = entityTexture('entity/bed', node.texture, 'white');
-      return done([...modelSolids('bed_head', piece(false), texture), ...modelSolids('bed_foot', piece(true), texture)]);
-    }
     case 'head': {
-      // SkullSpecialRenderer → SkullBlockRenderer.submitSkull(no facing, yRot 180): centre on the floor, flip
+      // SkullBlockRenderer.submitSkull: the model at its resting pose (dragon jaw, piglin ears), no turn of its own
       const head = HEADS[String(node.kind ?? '')];
       if (!head) return undefined;
       const texture = typeof node.texture === 'string' ? entityTexture('entity', node.texture, '') : head.texture;
-      return done(modelSolids(head.model, compose(T(0.5, 0, 0.5), S(-1, -1, 1)), texture, { ...head.overrides, head: { yRot: 180 * DEG } }));
+      return done(modelSolids(head.model, none, texture, head.overrides));
     }
     case 'player_head': {
       // PlayerHeadSpecialRenderer: the humanoid skull with the owner's skin; without one, the default (Steve)
       if (components.profile) {
         warnings.push({ code: 'SKIN_FALLBACK', message: `player head skins are not resolved; showing the default skin${components.profile.name ? ` instead of ${components.profile.name}'s` : ''}` });
       }
-      return done(modelSolids('skull_humanoid', compose(T(0.5, 0, 0.5), S(-1, -1, 1)), 'minecraft:entity/player/wide/steve', { head: { yRot: 180 * DEG } }));
+      return done(modelSolids('skull_humanoid', none, 'minecraft:entity/player/wide/steve'));
     }
     case 'banner': {
-      // BannerRenderer.submitBanner (standing, no rotation): centre on the floor, ⅔ scale flipped; pole and bar in
-      // wood, then the flag's layers. BannerFlagModel.setupAnim at time 0: xRot = (−0.0125 + 0.01 · cos 0) · π
-      const m = compose(T(0.5, 0, 0.5), S(2 / 3, -2 / 3, -2 / 3));
+      // BannerRenderer.submitBanner: pole and bar in wood, then the flag's layers.
+      // BannerFlagModel.setupAnim at time 0: xRot = (−0.0125 + 0.01 · cos 0) · π
       const flag = { flag: { xRot: (-0.0125 + 0.01) * Math.PI } };
       return done([
-        ...modelSolids('banner_standing', m, 'minecraft:entity/banner_base'),
-        ...patternLayers('banner_flag_standing', m, 'entity/banner', dyeColor(node.color), components.banner_patterns, flag),
+        ...modelSolids('banner_standing', none, 'minecraft:entity/banner/banner_base'),
+        ...patternLayers('banner_flag_standing', none, 'entity/banner', dyeColor(node.color), components.banner_patterns, flag),
       ]);
     }
     case 'shield': {
       // ShieldSpecialRenderer: flipped; with patterns (or a base colour) the patterned base, else the plain shield
       const m = S(1, -1, -1);
       const patterned = (components.banner_patterns?.length ?? 0) > 0 || components.base_color !== undefined;
-      const base = patterned ? 'minecraft:entity/shield_base' : 'minecraft:entity/shield_base_nopattern';
+      const base = patterned ? 'minecraft:entity/shield/shield_base' : 'minecraft:entity/shield/shield_base_nopattern';
       const handle = modelSolids('shield', m, base, {}, ['handle']);
       const plate = modelSolids('shield', m, base, {}, ['plate']);
       if (!patterned) return done([...handle, ...plate]);
@@ -183,26 +182,25 @@ export function specialSolids(node: Record<string, unknown>, components: Compone
     case 'decorated_pot': {
       // DecoratedPotRenderer.submit: neck, top and bottom in the base texture; each side shows its sherd
       const [back, left, right, front] = components.pot_decorations ?? [];
-      const sides = modelSolids;
       return done([
-        ...modelSolids('decorated_pot_base', T(0, 0, 0), 'minecraft:entity/decorated_pot/decorated_pot_base'),
-        ...sides('decorated_pot_sides', T(0, 0, 0), potSide(front), {}, ['front']),
-        ...sides('decorated_pot_sides', T(0, 0, 0), potSide(back), {}, ['back']),
-        ...sides('decorated_pot_sides', T(0, 0, 0), potSide(left), {}, ['left']),
-        ...sides('decorated_pot_sides', T(0, 0, 0), potSide(right), {}, ['right']),
+        ...modelSolids('decorated_pot_base', none, 'minecraft:entity/decorated_pot/decorated_pot_base'),
+        ...modelSolids('decorated_pot_sides', none, potSide(front), {}, ['front']),
+        ...modelSolids('decorated_pot_sides', none, potSide(back), {}, ['back']),
+        ...modelSolids('decorated_pot_sides', none, potSide(left), {}, ['left']),
+        ...modelSolids('decorated_pot_sides', none, potSide(right), {}, ['right']),
       ]);
     }
     case 'copper_golem_statue': {
-      // CopperGolemStatueSpecialRenderer: positionModel (up 1.5, flipped), the pose's body layer, facing south
-      // (CopperGolemStatueModel.setupAnim: root y 0, yaw of north, rolled over)
+      // CopperGolemStatueSpecialRenderer: the pose's body layer; CopperGolemStatueModel.setupAnim: root y 0, rolled over
       const model = GOLEM_POSES[String(node.pose ?? 'standing')] ?? GOLEM_POSES.standing;
       const path = typeof node.texture === 'string' ? withNs(node.texture).replace(/:textures\//, ':').replace(/\.png$/, '') : 'minecraft:entity/copper_golem/copper_golem';
-      return done(modelSolids(model, compose(T(0.5, 1.5, 0.5), S(-1, -1, 1)), path, { '': { y: 0, yRot: Math.PI, zRot: Math.PI } }));
+      return done(modelSolids(model, none, path, { '': { y: 0, zRot: Math.PI } }));
     }
     case 'trident':
-      return done(modelSolids('trident', S(1, -1, -1), 'minecraft:entity/trident'));
+      // TridentSpecialRenderer: flipped
+      return done(modelSolids('trident', S(1, -1, -1), 'minecraft:entity/trident/trident'));
     case 'conduit':
-      return done(modelSolids('conduit_shell', T(0.5, 0.5, 0.5), 'minecraft:entity/conduit/base'));
+      return done(modelSolids('conduit_shell', none, 'minecraft:entity/conduit/base'));
     default:
       return undefined;
   }

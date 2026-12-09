@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { existsSync } from 'node:fs';
 import { hasVanilla, vanillaPack, VANILLA_DIR } from './vanilla';
 
-describe.skipIf(!hasVanilla)('vanilla 1.21.11 assets', () => {
+describe.skipIf(!hasVanilla)('vanilla assets', () => {
   it('contains item definitions, models and textures', () => {
     const pack = vanillaPack();
     expect(pack.read('assets/minecraft/items/diamond_sword.json')).toBeDefined();
