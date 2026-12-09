@@ -56,6 +56,25 @@ describe.skipIf(!hasVanilla)('entitySolids (vanilla)', () => {
     expect(Math.min(...ys(block))).toBeGreaterThan(Math.min(...ys(cart)));
   });
 
+  it('every boat wood in the version has a boat form, including ones added after the list was written (poplar)', () => {
+    const woods = pack.list('assets/minecraft/items/').map((p) => /items\/(.+)_chest_boat\.json$/.exec(p)?.[1]).filter((w): w is string => !!w && w !== 'bamboo');
+    expect(woods).toContain('poplar');
+    for (const w of woods) {
+      expect(entityFormOf(`${w}_boat`), w).toMatchObject({ model: 'boat', texture: `minecraft:entity/boat/${w}` });
+      expect(entityFormOf(`${w}_chest_boat`), w).toMatchObject({ model: 'chest_boat', texture: `minecraft:entity/chest_boat/${w}` });
+      expect(solids(`${w}_boat`).warnings, w).toEqual([]);
+    }
+  });
+
+  it('minecart contents are the placed block, not a flat item sprite (hopper)', () => {
+    const cart = solids('minecart').quads;
+    const block = solids('hopper_minecart').quads.filter((q) => !cart.some((c) => c.texture === q.texture));
+    // the hopper block's own textures, and a real 3D shape (not one sprite plane)
+    expect(new Set(block.map((q) => q.texture))).toContain('minecraft:block/hopper_outside');
+    const normals = new Set(block.map((q) => q.normal.map(Math.round).join(',')));
+    expect(normals.size).toBeGreaterThan(2);
+  });
+
   it('paintings take their size from the variant', () => {
     const width = (qs: { positions: number[][] }[]) => Math.max(...qs.flatMap((q) => q.positions.map((p) => p[0]))) - Math.min(...qs.flatMap((q) => q.positions.map((p) => p[0])));
     expect(width(solids('painting').quads)).toBeCloseTo(16);

@@ -7,7 +7,8 @@ import { stripNs, withNs } from './ids';
 import { modelSolids } from './special';
 import { itemSolids, transformQuads } from './item-solids';
 import { ModelResolver } from './resolver';
-import { paintingSize } from './block-data';
+import { blockItem, paintingSize } from './block-data';
+import { blockSolids } from './blockstate';
 import { compose, rotationY, scaling, translation, type Mat4 } from './player/mat4';
 
 export type EntityForm =
@@ -16,7 +17,6 @@ export type EntityForm =
   | { kind: 'painting' };
 
 const DEG = Math.PI / 180;
-const WOODS = ['oak', 'spruce', 'birch', 'jungle', 'acacia', 'dark_oak', 'mangrove', 'cherry', 'pale_oak'];
 /** AbstractBoatRenderer.submit: translate(0, 0.375, 0), Y 180°, scale(-1, -1, 1), Y 90°. */
 const BOAT = compose(translation(0, 0.375, 0), rotationY(180 * DEG), scaling(-1, -1, 1), rotationY(90 * DEG));
 /** AbstractMinecartRenderer.submit draws the cart under scale(-1, -1, 1). */
@@ -35,10 +35,11 @@ export function entityFormOf(itemId: string): EntityForm | undefined {
   const full = withNs(itemId);
   if (!full.startsWith('minecraft:')) return undefined;
   const id = stripNs(full);
-  for (const w of WOODS) {
-    if (id === `${w}_boat`) return { kind: 'model', model: 'boat', texture: `minecraft:entity/boat/${w}`, transform: BOAT };
-    if (id === `${w}_chest_boat`) return { kind: 'model', model: 'chest_boat', texture: `minecraft:entity/chest_boat/${w}`, transform: BOAT };
-  }
+  // Every wood's boat follows the same naming (BoatRenderer: entity/boat/<wood>), so new woods (26.x poplar) need no list
+  const chestBoat = /^([a-z0-9_]+)_chest_boat$/.exec(id);
+  if (chestBoat) return { kind: 'model', model: 'chest_boat', texture: `minecraft:entity/chest_boat/${chestBoat[1]}`, transform: BOAT };
+  const boat = /^([a-z0-9_]+)_boat$/.exec(id);
+  if (boat) return { kind: 'model', model: 'boat', texture: `minecraft:entity/boat/${boat[1]}`, transform: BOAT };
   if (id === 'bamboo_raft') return { kind: 'model', model: 'raft', texture: 'minecraft:entity/boat/bamboo', transform: BOAT };
   if (id === 'bamboo_chest_raft') return { kind: 'model', model: 'chest_raft', texture: 'minecraft:entity/chest_boat/bamboo', transform: BOAT };
   if (id === 'minecart') return { kind: 'model', model: 'minecart', texture: 'minecraft:entity/minecart/minecart', transform: CART };
@@ -90,13 +91,22 @@ export function entitySolids(pack: Pack, form: EntityForm, components: Component
   texture(form.texture);
   const solids = modelSolids(form.model, form.transform, form.texture);
   if (form.contents) {
-    const c = itemSolids(pack, form.contents.item, { components: {}, display: 'gui', use: 0 });
-    // itemSolids already loaded (and warned about) these: adopt them instead of loading each a second time
-    for (const [id, img] of c.images) { if (images) images.set(id, img); else texture(id); }
-    warnings.push(...c.warnings);
     // AbstractMinecartRenderer: scale(0.75), translate(-0.5, (offset - 8)/16, 0.5), Y 90° (block space, before the cart's flip)
     const place = compose(scaling(0.75, 0.75, 0.75), translation(-0.5, (form.contents.offset - 8) / 16, 0.5), rotationY(90 * DEG));
-    solids.push(...c.solids.map((s) => transformQuads(s, place)));
+    // The game draws the block's default state (a hopper's item icon is a flat sprite, its block is not). Blocks
+    // drawn by an entity renderer (chest: particle-only block model) fall back to their item model.
+    const b = blockItem(form.contents.item);
+    const placed = b ? blockSolids(pack, b.block, b.state, new ModelResolver(pack)).solids.filter((s) => s.length > 0) : [];
+    if (placed.length > 0) {
+      for (const q of placed.flat()) texture(q.texture);
+      solids.push(...placed.map((s) => transformQuads(s, place)));
+    } else {
+      const c = itemSolids(pack, form.contents.item, { components: {}, display: 'gui', use: 0 });
+      // itemSolids already loaded (and warned about) these: adopt them instead of loading each a second time
+      for (const [id, img] of c.images) { if (images) images.set(id, img); else texture(id); }
+      warnings.push(...c.warnings);
+      solids.push(...c.solids.map((s) => transformQuads(s, place)));
+    }
   }
   return solids;
 }
