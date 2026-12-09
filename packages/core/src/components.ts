@@ -133,7 +133,8 @@ export function normalizeComponents(input: unknown): Components {
         out.profile = typeof v === 'string' ? { name: v } : isObject(v) && typeof v.name === 'string' ? { name: v.name } : {};
         break;
       case 'painting/variant':
-        out['painting/variant'] = withNs(str(v, key));
+        if (typeof v === 'string') out['painting/variant'] = withNs(v); // an inline variant object (26.x) is not supported: leave unset
+
         break;
       default:
         break; // not render-relevant

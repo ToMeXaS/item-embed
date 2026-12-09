@@ -61,13 +61,16 @@ function paintingQuads(variant: string, w: number, h: number): Quad[] {
     from: [-W / 2 + 8, 0, 7.5], to: [W / 2 + 8, H, 8.5],
     faces: {
       south: { texture: `minecraft:painting/${variant}`, uv: [0, 0, 16, 16] },
-      north: { texture: back }, up: { texture: back }, down: { texture: back }, west: { texture: back }, east: { texture: back },
+      // explicit UVs: automatic ones scale with the box and would run past the sprite into its atlas neighbours
+      north: { texture: back, uv: [0, 0, 16, 16] },
+      up: { texture: back, uv: [0, 0, 16, 1] }, down: { texture: back, uv: [0, 0, 16, 1] },
+      west: { texture: back, uv: [0, 0, 1, 16] }, east: { texture: back, uv: [0, 0, 1, 16] },
     },
   } as never, []);
 }
 
 /** Solids (item pixels) for an entity form; `texture` is called for every texture used so the caller can pack it. */
-export function entitySolids(pack: Pack, form: EntityForm, components: Components, texture: (id: string) => RGBAImage, warnings: Warning[]): Quad[][] {
+export function entitySolids(pack: Pack, form: EntityForm, components: Components, texture: (id: string) => RGBAImage, warnings: Warning[], images?: Map<string, RGBAImage>): Quad[][] {
   if (form.kind === 'painting') {
     const variant = withNs(components['painting/variant'] ?? 'minecraft:kebab');
     const size = paintingSize(variant);
@@ -88,7 +91,8 @@ export function entitySolids(pack: Pack, form: EntityForm, components: Component
   const solids = modelSolids(form.model, form.transform, form.texture);
   if (form.contents) {
     const c = itemSolids(pack, form.contents.item, { components: {}, display: 'gui', use: 0 });
-    for (const [id] of c.images) texture(id);
+    // itemSolids already loaded (and warned about) these: adopt them instead of loading each a second time
+    for (const [id, img] of c.images) { if (images) images.set(id, img); else texture(id); }
     warnings.push(...c.warnings);
     // AbstractMinecartRenderer: scale(0.75), translate(-0.5, (offset - 8)/16, 0.5), Y 90° (block space, before the cart's flip)
     const place = compose(scaling(0.75, 0.75, 0.75), translation(-0.5, (form.contents.offset - 8) / 16, 0.5), rotationY(90 * DEG));

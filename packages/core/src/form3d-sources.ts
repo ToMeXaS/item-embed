@@ -14,6 +14,8 @@ import { ModelResolver } from './resolver';
 import { itemSolids, transformQuads } from './item-solids';
 import { form3dMesh, displayMatrix } from './form3d-mesh';
 import { loadTexture, type RGBAImage } from './textures';
+import { withNs } from './ids';
+import { resolveTint } from './tints';
 import { compose, identity, scaling, translation } from './player/mat4';
 
 export type Form3dSource =
@@ -34,9 +36,13 @@ export function form3dSource(pack: Pack, itemId: string, components: Components 
   const worn = armourSlotOf(pack, itemId, components);
   if (worn) return { kind: 'armour', ...worn };
   if (placed) return { kind: 'furniture', placed };
+  // a custom item (its item_model differs from its own id) is only ever furniture or armour, whatever its base item is
+  if (components.item_model && components.item_model !== withNs(itemId)) return undefined;
   const entity = entityFormOf(itemId);
   if (entity) return { kind: 'entity', entity };
   const b = blockItem(itemId);
+  // sprouts (crops, berries, cocoa) and flat wires look wrong drawn as their block
+  if (b && (b.state.age !== undefined || b.block === 'minecraft:redstone_wire' || b.block === 'minecraft:tripwire')) return undefined;
   if (b && hasFlatIcon(pack, itemId, components)) {
     const resolver = new ModelResolver(pack);
     const state = b.tall ? { ...b.state, half: 'lower' } : b.state;
@@ -60,14 +66,17 @@ export function form3dItemMesh(pack: Pack, itemId: string, ctx: { components: Co
     return img;
   };
   const solids: Quad[][] = [];
-  if (source.kind === 'entity') solids.push(...entitySolids(pack, source.entity, ctx.components, texture, warnings));
+  if (source.kind === 'entity') solids.push(...entitySolids(pack, source.entity, ctx.components, texture, warnings, images));
   else if (source.kind === 'block') {
     const resolver = new ModelResolver(pack);
+    // the item definition's own tints (grass, fern, vine and lily pad carry constants)
+    const tints = evaluateItem(pack, itemId, { components: ctx.components, display: 'gui', use: 0 }).parts
+      .flatMap((p) => (p.kind === 'model' ? p.tints.map((t) => resolveTint(t, { components: ctx.components, display: 'gui', use: 0 }, pack)) : []));
     const halves: [Record<string, string>, number][] = source.tall
       ? [[{ ...source.state, half: 'lower' }, 0], [{ ...source.state, half: 'upper' }, 16]]
       : [[source.state, 0]];
     for (const [state, y] of halves) {
-      const { solids: s, missing } = blockSolids(pack, source.block, state, resolver, y);
+      const { solids: s, missing } = blockSolids(pack, source.block, state, resolver, y, tints);
       for (const m of missing) warnings.push({ code: 'MISSING_MODEL', message: `missing model ${m}` });
       for (const q of s.flat()) texture(q.texture);
       solids.push(...s);

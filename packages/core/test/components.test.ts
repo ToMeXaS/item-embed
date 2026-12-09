@@ -127,6 +127,9 @@ describe('parseComponents (banners, pots, heads)', () => {
 });
 
 describe('painting/variant', () => {
+  it('ignores an inline (non-string) variant instead of rejecting the request', () => {
+    expect(parseComponents('{"painting/variant":{"width":2,"height":1,"asset_id":"x"}}')['painting/variant']).toBeUndefined();
+  });
   it('parses a painting variant id', () => {
     expect(parseComponents('{"painting/variant":"skeleton"}')['painting/variant']).toBe('minecraft:skeleton');
     expect(parseComponents('{"minecraft:painting/variant":"minecraft:kebab"}')['painting/variant']).toBe('minecraft:kebab');

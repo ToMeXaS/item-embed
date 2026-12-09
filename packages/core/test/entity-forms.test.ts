@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { hasVanilla, vanillaPack } from './vanilla';
 import { entityFormOf, entitySolids } from '../src/entity-forms';
+import { fixturePack } from './helpers';
 import { loadTexture } from '../src/textures';
 import type { Warning } from '../src/types';
 
@@ -19,6 +20,15 @@ describe('entityFormOf', () => {
     expect(entityFormOf('item_frame')).toEqual({ kind: 'block_model', model: 'minecraft:block/item_frame' });
     expect(entityFormOf('painting')).toEqual({ kind: 'painting' });
     expect(entityFormOf('stone')).toBeUndefined();
+  });
+});
+
+describe('painting UVs', () => {
+  it('every face of a 4x3 painting stays inside its sprite', () => {
+    const warnings: Warning[] = [];
+    const out = entitySolids(fixturePack({}), entityFormOf('painting')!, { 'painting/variant': 'minecraft:skeleton' }, () => ({ width: 1, height: 1, data: new Uint8Array(4) }) as never, warnings).flat();
+    expect(out.length).toBe(6);
+    for (const q of out) for (const uv of q.uvs) for (const n of uv) { expect(n).toBeGreaterThanOrEqual(0); expect(n).toBeLessThanOrEqual(1); }
   });
 });
 

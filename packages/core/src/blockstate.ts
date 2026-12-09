@@ -71,7 +71,7 @@ function uvlockedElement(el: ModelElement, m: number[]): ModelElement {
 }
 
 /** The block's quads in item pixels (0–16 per block); `yOffset` in pixels (tall blocks' upper half: 16). */
-export function blockSolids(pack: Pack, block: string, state: Record<string, string>, resolver: ModelResolver, yOffset = 0): { solids: Quad[][]; missing: string[] } {
+export function blockSolids(pack: Pack, block: string, state: Record<string, string>, resolver: ModelResolver, yOffset = 0, tints: number[] = []): { solids: Quad[][]; missing: string[] } {
   const solids: Quad[][] = [];
   const missing: string[] = [];
   const lift = translation(0, yOffset / 16, 0);
@@ -80,8 +80,8 @@ export function blockSolids(pack: Pack, block: string, state: Record<string, str
     if (!model) { missing.push(r.model); continue; }
     const rot = blockRotation(r.x, r.y);
     for (const el of model.elements) {
-      if (r.uvlock && !el.rotation && (r.x || r.y)) solids.push(transformQuads(elementQuads(uvlockedElement(el, rot), []), lift));
-      else solids.push(transformQuads(elementQuads(el, []), compose(lift, rot)));
+      if (r.uvlock && !el.rotation && (r.x || r.y)) solids.push(transformQuads(elementQuads(uvlockedElement(el, rot), tints), lift));
+      else solids.push(transformQuads(elementQuads(el, tints), compose(lift, rot)));
     }
   }
   return { solids, missing };
