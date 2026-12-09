@@ -16,9 +16,15 @@ const shown = (o: THREE.Object3D | null): boolean => {
   return true;
 };
 
-/** Whether the pointer (in NDC) is over a visible part of the model under `root`. */
-export function hitsModel(camera: THREE.Camera, root: THREE.Object3D, pointer: { x: number; y: number }): boolean {
+/** The nearest visible point of the model under `root` beneath the pointer (in NDC), in world space, or null. */
+export function modelPointAt(camera: THREE.Camera, root: THREE.Object3D, pointer: { x: number; y: number }): THREE.Vector3 | null {
   raycaster.setFromCamera(ndc.set(pointer.x, pointer.y), camera);
   // the raycaster ignores `visible`: skip hits on hidden parts (and parts under hidden groups)
-  return raycaster.intersectObject(root, true).some((hit) => shown(hit.object));
+  const hit = raycaster.intersectObject(root, true).find((h) => shown(h.object));
+  return hit ? hit.point.clone() : null;
+}
+
+/** Whether the pointer (in NDC) is over a visible part of the model under `root`. */
+export function hitsModel(camera: THREE.Camera, root: THREE.Object3D, pointer: { x: number; y: number }): boolean {
+  return modelPointAt(camera, root, pointer) !== null;
 }

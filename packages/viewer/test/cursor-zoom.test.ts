@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { hitsModel, pointerNdc } from '../src/scene/cursor-zoom';
+import { hitsModel, modelPointAt, pointerNdc } from '../src/scene/cursor-zoom';
 
 describe('cursor zoom', () => {
   const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 100);
@@ -21,6 +21,13 @@ describe('cursor zoom', () => {
   it('knows whether the pointer is over the model', () => {
     expect(hitsModel(camera, root, { x: 0, y: 0 })).toBe(true);
     expect(hitsModel(camera, root, { x: 0.9, y: 0.9 })).toBe(false);
+  });
+
+  it('gives the 3D point of the model under the pointer (the front face of the box)', () => {
+    const p = modelPointAt(camera, root, { x: 0, y: 0 })!;
+    expect(p.x).toBeCloseTo(0);
+    expect(p.z).toBeCloseTo(0.25);
+    expect(modelPointAt(camera, root, { x: 0.9, y: 0.9 })).toBeNull();
   });
 
   it('ignores hidden parts', () => {

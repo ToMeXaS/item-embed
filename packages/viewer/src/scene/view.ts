@@ -8,8 +8,8 @@ import { addGlints } from './glint';
 import { buildItemLights } from './lights';
 import { disposeObject } from './dispose';
 import { CAMERA, RENDERER } from './render-config';
-import { hitsModel, pointerNdc } from './cursor-zoom';
-import { draggedOffset, zoomAnchoredOffset, type ViewOffset } from './view-offset';
+import { modelPointAt, pointerNdc } from './cursor-zoom';
+import { clampOffset, draggedOffset, offsetKeeping, offsetLimit, type ViewOffset } from './view-offset';
 
 export interface ViewOptions { bg: string; lighting: 'item' | 'studio'; autoRotate: number }
 export type GlintMode = 'auto' | 'on' | 'off';
@@ -39,9 +39,8 @@ export class ItemView {
   private readonly resizeObserver: ResizeObserver;
   /** Where the item has been moved to on screen; the camera always orbits the item's own centre. */
   private offset: ViewOffset = { x: 0, y: 0 };
-  /** For the wheel step in progress: the pointer (as a view offset) when it is over the model, and the distance. */
-  private zoomAnchor: ViewOffset | null = null;
-  private zoomFrom = 0;
+  /** For the wheel step in progress: the model point under the pointer (world space) and the pointer (NDC). */
+  private zoomAnchor: { point: THREE.Vector3; pointer: { x: number; y: number } } | null = null;
   private drag: { id: number; x: number; y: number } | null = null;
 
   constructor(private readonly canvas: HTMLCanvasElement, private options: ViewOptions) {
@@ -185,20 +184,33 @@ export class ItemView {
 
   private readonly onWheel = (e: WheelEvent): void => {
     const pointer = pointerNdc(e.clientX, e.clientY, this.canvas.getBoundingClientRect());
-    // NDC (y up, -1..1) as a view offset (y down, -0.5..0.5)
-    this.zoomAnchor = hitsModel(this.camera, this.displayRoot, pointer) ? { x: pointer.x / 2, y: -pointer.y / 2 } : null;
-    this.zoomFrom = this.camera.position.distanceTo(this.controls.target);
+    const point = modelPointAt(this.camera, this.displayRoot, pointer);
+    this.zoomAnchor = point ? { point, pointer } : null;
   };
 
-  /** After OrbitControls zoomed: the model scaled about its centre's screen position; over the model, shift it so
-   *  the point under the pointer stays still (elsewhere the item stays where it is). */
+  /** After OrbitControls zoomed: over the model, shift the view so the exact point that was under the pointer is
+   *  under it again (elsewhere the item stays where it is, kept in view). */
   private readonly onWheelZoomed = (): void => {
-    const to = this.camera.position.distanceTo(this.controls.target);
-    if (this.zoomAnchor && this.zoomFrom > 0 && to > 0 && to !== this.zoomFrom) {
-      this.setOffset(zoomAnchoredOffset(this.offset, this.zoomAnchor, this.zoomFrom / to));
+    const limit = this.offsetLimit();
+    if (this.zoomAnchor) {
+      this.camera.updateMatrixWorld();
+      const drawn = this.zoomAnchor.point.clone().project(this.camera);
+      this.setOffset(offsetKeeping(this.offset, this.zoomAnchor.pointer, drawn, limit));
+    } else {
+      this.setOffset(clampOffset(this.offset, limit)); // zoomed out: keep the shrinking model in view
     }
     this.zoomAnchor = null;
   };
+
+  /** How far the item may be moved right now: its centre may leave the view while part of the model stays in it. */
+  private offsetLimit(): ViewOffset {
+    const box = new THREE.Box3().setFromObject(this.displayRoot);
+    if (box.isEmpty()) return { x: 0.5, y: 0.5 };
+    const sphere = box.getBoundingSphere(new THREE.Sphere());
+    const radius = sphere.radius + sphere.center.distanceTo(this.controls.target); // about the orbit point
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    return offsetLimit(radius, this.camera.position.distanceTo(this.controls.target), this.camera.fov, w && h ? w / h : 1);
+  }
 
   private readonly onPointerDown = (e: PointerEvent): void => {
     const move = (e.button === 0 && e.shiftKey) || e.button === 2;
@@ -210,7 +222,7 @@ export class ItemView {
   private readonly onPointerMove = (e: PointerEvent): void => {
     if (!this.drag || e.pointerId !== this.drag.id) return;
     const { clientWidth: w, clientHeight: h } = this.canvas;
-    this.setOffset(draggedOffset(this.offset, e.clientX - this.drag.x, e.clientY - this.drag.y, w || 1, h || 1));
+    this.setOffset(draggedOffset(this.offset, e.clientX - this.drag.x, e.clientY - this.drag.y, w || 1, h || 1, this.offsetLimit()));
     this.drag.x = e.clientX;
     this.drag.y = e.clientY;
   };

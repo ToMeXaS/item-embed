@@ -207,3 +207,38 @@ test('a moved item still rotates about its own centre', async ({ page, baseURL }
   expect(Math.abs(turned.dx - moved.dx)).toBeLessThan(0.05);
   expect(Math.abs(turned.dy - moved.dy)).toBeLessThan(0.05);
 });
+
+test('zooming deep into the edge of a model keeps that spot under the pointer (no jump)', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 600, height: 600 });
+  await page.goto(`${baseURL}/embed/?item=hopper_minecart&form=3d&auto_rotate=0`);
+  await page.waitForTimeout(2000); // mesh loaded and drawn
+  /** The colour under (x, y) in CSS pixels. Textures are drawn pixel-exact, so a spot that stays under the pointer
+   *  keeps its colour however far it is magnified; a slide shows a different texel. */
+  const colourAt = (x: number, y: number) => page.evaluate(([px, py]) => {
+    const c = document.querySelector('canvas')!;
+    const g = document.createElement('canvas');
+    g.width = c.width;
+    g.height = c.height;
+    const ctx = g.getContext('2d')!;
+    ctx.drawImage(c, 0, 0);
+    const k = c.width / c.clientWidth;
+    return Array.from(ctx.getImageData(Math.round(px * k), Math.round(py * k), 1, 1).data).join(',');
+  }, [x, y]);
+  // a spot on the cart's left side, well inside it
+  const X = 175, Y = 370;
+  await page.mouse.move(X, Y);
+  const zoom = async (steps: number) => {
+    for (let i = 0; i < steps; i++) {
+      await page.mouse.wheel(0, -120);
+      await page.waitForTimeout(40);
+    }
+    await page.waitForTimeout(200);
+  };
+  await zoom(4); // the spot is now a few screen pixels wide: away from texel borders
+  const spot = await colourAt(X, Y);
+  expect(spot.split(',')[3]).not.toBe('0'); // on the model
+  for (let round = 1; round <= 5; round++) {
+    await zoom(5);
+    expect(await colourAt(X, Y), `after ${4 + round * 5} steps the same spot is under the pointer`).toBe(spot);
+  }
+});
