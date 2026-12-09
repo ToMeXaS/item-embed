@@ -122,7 +122,7 @@ describe('GET /api/packs', () => {
 describe('GET /api/items', () => {
   it('lists item ids in a pack', async () => {
     const res = await app().inject('/api/items?pack=myserver');
-    expect(res.json()).toEqual({ pack: 'myserver', items: ['minecraft:iron_chestplate', 'minecraft:stick'], variants: [] });
+    expect(res.json()).toEqual({ pack: 'myserver', items: ['minecraft:iron_chestplate', 'minecraft:stick'], variants: [], names: {} });
   });
 });
 

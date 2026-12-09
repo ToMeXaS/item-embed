@@ -27,6 +27,11 @@ export class PackRegistry {
     this.entries.set(pack.id, { ...entry, pack, ...(manifest ? { manifest } : {}) });
   }
 
+  /** The id a pack is layered over (undefined for the base pack). */
+  parentOf(id: string): string | undefined {
+    return this.entries.get(id)?.parent;
+  }
+
   /** The pack's own item manifest (not its parents'). */
   manifest(id: string): ItemManifest | undefined {
     return this.entries.get(id)?.manifest;

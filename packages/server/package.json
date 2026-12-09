@@ -9,6 +9,7 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@fastify/multipart": "^9",
     "@fastify/static": "^8.0.0",
     "@mcr/core": "workspace:*",
     "fastify": "^5.2.0",

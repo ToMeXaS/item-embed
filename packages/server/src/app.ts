@@ -11,6 +11,7 @@ import { BadSkinError, type SkinResolver } from './skins';
 import { toPlayerWire, toWire } from './wire';
 import { PackUrlError } from './url-guard';
 import type { UrlPackCache } from './url-packs';
+import { registerUploadRoutes, type UploadOptions } from './uploads';
 
 /** A pack that can be re-fetched on demand (see RemotePackSource). */
 export interface Refreshable { refresh(): Promise<{ changed: boolean; sha1: string }> }
@@ -30,6 +31,8 @@ export interface AppOptions {
   rendererVersion?: string;
   /** Enables anonymous URL-addressed packs (pack=https://…). */
   urlPacks?: UrlPackCache;
+  /** Enables PUT /api/packs/:id and /api/packs/:id/manifest for uploadable packs. */
+  uploads?: UploadOptions;
 }
 
 const STATUS: Record<ErrorCode, number> = {
@@ -57,7 +60,7 @@ function first(v: unknown): string | undefined {
 }
 
 export function buildApp({
-  registry, viewerDir, cacheSize = 500, sources = new Map(), refreshCooldownMs = 10_000, now = Date.now, skins, rendererVersion = '', urlPacks,
+  registry, viewerDir, cacheSize = 500, sources = new Map(), refreshCooldownMs = 10_000, now = Date.now, skins, rendererVersion = '', urlPacks, uploads,
 }: AppOptions): FastifyInstance {
   const lastRefresh = new Map<string, number>();
   const app = Fastify({
@@ -219,8 +222,13 @@ export function buildApp({
     const q = req.query as Record<string, unknown>;
     const { pack } = await resolvePack(q, req.ip);
     // items: definitions (older-path duplicates hidden); variants: models only reachable via custom_model_data
-    return { pack: pack.id, ...listItems(pack) };
+    // manifest items (real ids, names) lead for registered packs that have one
+    const manifest = registry.ids().includes(pack.id) ? registry.manifest(pack.id) : undefined;
+    return { pack: pack.id, ...listItems(pack, manifest) };
   });
+
+  // in its own scope: the zip/multipart body parsers apply to the upload routes only
+  if (uploads) app.register(async (scope) => registerUploadRoutes(scope, registry, uploads));
 
   if (viewerDir) {
     app.register(fastifyStatic, { root: viewerDir, prefix: '/' });
