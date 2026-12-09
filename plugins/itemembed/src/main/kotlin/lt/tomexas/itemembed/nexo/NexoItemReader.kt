@@ -1,5 +1,6 @@
 package lt.tomexas.itemembed.nexo
 
+import com.nexomc.nexo.api.NexoFurniture
 import com.nexomc.nexo.api.NexoItems
 import io.papermc.paper.datacomponent.DataComponentTypes
 import lt.tomexas.itemembed.core.CustomModelData
@@ -7,6 +8,7 @@ import lt.tomexas.itemembed.core.ManifestEntry
 import lt.tomexas.itemembed.core.Placed
 import lt.tomexas.itemembed.core.RenderComponents
 import lt.tomexas.itemembed.core.displayContextOf
+import lt.tomexas.itemembed.core.isSendable
 import lt.tomexas.itemembed.core.toSnbt
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Registry
@@ -30,7 +32,12 @@ object NexoItemReader {
                     base = "minecraft:${stack.type.key.key}",
                     components = renderComponents(stack).toSnbt(),
                     hidden = id !in shown,
-                    placed = placedForm(id, stack),
+                    placed = try {
+                        placedForm(id, stack)?.also { if (!it.isSendable()) throw IllegalArgumentException("scale/translation not finite or beyond 16") }
+                    } catch (e: Exception) {
+                        log.warning("Dropping placed form of Nexo item $id: ${e.javaClass.simpleName}: ${e.message}")
+                        null
+                    },
                 )
             } catch (e: Exception) {
                 log.warning("Skipping Nexo item $id: ${e.javaClass.simpleName}: ${e.message}")
@@ -41,7 +48,7 @@ object NexoItemReader {
 
     /** Nexo furniture whose placed look differs from the item: its placed item's components and display transform. */
     private fun placedForm(id: String, stack: ItemStack): Placed? {
-        val mechanic = com.nexomc.nexo.api.NexoFurniture.furnitureMechanic(id) ?: return null
+        val mechanic = NexoFurniture.furnitureMechanic(id) ?: return null
         if (mechanic.isModelEngine) return null
         val placedStack = mechanic.defaultPlacedItem()?.build() ?: return null
         val props = mechanic.properties

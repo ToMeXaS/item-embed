@@ -67,6 +67,9 @@ data class Placed(
     val translation: List<Float> = listOf(0f, 0f, 0f),
 )
 
+/** Whether the API will accept this: every scale and translation value finite and within 16. */
+fun Placed.isSendable(): Boolean = (scale + translation).all { it.isFinite() && Math.abs(it) <= 16f }
+
 /** The API display context for an ItemDisplayTransform name; NONE has no context, so it renders as fixed. */
 fun displayContextOf(name: String): String = name.lowercase().let { if (it == "none") "fixed" else it }
 

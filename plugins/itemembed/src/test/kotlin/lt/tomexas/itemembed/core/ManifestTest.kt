@@ -86,4 +86,15 @@ class ManifestJsonTest {
         assertEquals("thirdperson_righthand", displayContextOf("THIRDPERSON_RIGHTHAND"))
         assertEquals("gui", displayContextOf("GUI"))
     }
+
+    @Test
+    fun `placed is sendable only with finite values within 16`() {
+        fun p(s: Float) = Placed("", "fixed", listOf(s, 1f, 1f), listOf(0f, 0f, 0f))
+        assertEquals(true, p(16f).isSendable())
+        assertEquals(false, p(17f).isSendable())
+        assertEquals(false, p(-17f).isSendable())
+        assertEquals(false, p(Float.NaN).isSendable())
+        assertEquals(false, p(Float.POSITIVE_INFINITY).isSendable())
+        assertEquals(false, Placed("", translation = listOf(0f, 20f, 0f)).isSendable())
+    }
 }
