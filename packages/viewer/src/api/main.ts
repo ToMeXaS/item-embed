@@ -3,6 +3,7 @@ import { filterItems, namespaces, variantKey, type Variant } from './item-filter
 import { activeOptionCount, DEFAULT_OPTIONS, isArmor, TRIM_MATERIALS, TRIM_PATTERNS } from './item-options';
 import { pickItemForPack } from './pack-items';
 import { attachScrollbar } from './mc-scrollbar';
+import { padGrid } from './grid-fill';
 import { consoleLine } from './console-log';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -17,6 +18,8 @@ let variants = new Map<string, Variant>();
 let names: Record<string, string> = {};
 let namespaceFilter = '';
 let gridLimit = 240;
+/** Slot size in the grid (style.css: .inventory-grid columns and rows). */
+const GRID_SLOT_PX = 40;
 
 const SLOT_LABELS: Record<Slot, string> = {
   helmet: 'Helmet', chestplate: 'Chest', leggings: 'Legs', boots: 'Boots', mainhand: 'Main hand', offhand: 'Off hand',
@@ -143,6 +146,7 @@ function renderGrid() {
       return b;
     }),
   );
+  padGrid(grid, GRID_SLOT_PX);
   syncGridScrollbar();
   const note = $('grid-note');
   if (matches.length > gridLimit) {
@@ -166,6 +170,12 @@ function moreButton() {
 
 /** Creative-inventory scrollbar beside the grid; call after the grid's content changes. */
 const syncGridScrollbar = attachScrollbar($('grid'), $('grid-track'), $('grid-thumb'));
+
+// empty slots fill whole rows, and the number of columns follows the grid's width
+new ResizeObserver(() => {
+  padGrid($('grid'), GRID_SLOT_PX);
+  syncGridScrollbar();
+}).observe($('grid'));
 
 $('grid').addEventListener('click', (e) => {
   const button = (e.target as HTMLElement).closest('button[data-id]') as HTMLButtonElement | null;
