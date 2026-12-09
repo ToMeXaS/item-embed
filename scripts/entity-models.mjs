@@ -33,6 +33,13 @@ const MODELS = {
   copper_golem_running: [`${P}.animal.golem.CopperGolemModel`, 'createRunningPoseBodyLayer'],
   copper_golem_sitting: [`${P}.animal.golem.CopperGolemModel`, 'createSittingPoseBodyLayer'],
   copper_golem_star: [`${P}.animal.golem.CopperGolemModel`, 'createStarPoseBodyLayer'],
+  boat: [`${P}.object.boat.BoatModel`, 'createBoatModel'],
+  chest_boat: [`${P}.object.boat.BoatModel`, 'createChestBoatModel'],
+  raft: [`${P}.object.boat.RaftModel`, 'createRaftModel'],
+  chest_raft: [`${P}.object.boat.RaftModel`, 'createChestRaftModel'],
+  minecart: [`${P}.object.cart.MinecartModel`, 'createBodyLayer'],
+  armor_stand: [`${P}.object.armorstand.ArmorStandModel`, 'createBodyLayer'],
+  end_crystal: [`${P}.object.crystal.EndCrystalModel`, 'createBodyLayer'],
 };
 
 /** Data the dumper reads, by official class and member name. */

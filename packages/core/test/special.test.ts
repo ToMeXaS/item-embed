@@ -166,3 +166,9 @@ describe.skipIf(!hasVanilla)('special models (vanilla)', () => {
     }
   });
 });
+
+import ENTITY_MODELS from '../src/entity-models.json';
+it('has the vehicle and entity models 3D forms need', () => {
+  const names = Object.keys((ENTITY_MODELS as { models: object }).models);
+  for (const n of ['boat', 'chest_boat', 'raft', 'chest_raft', 'minecart', 'armor_stand', 'end_crystal']) expect(names).toContain(n);
+});
