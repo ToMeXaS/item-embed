@@ -98,3 +98,25 @@ class ManifestJsonTest {
         assertEquals(false, Placed("", translation = listOf(0f, 20f, 0f)).isSendable())
     }
 }
+
+class PlacedOrNullTest {
+    private val one = listOf(1f, 1f, 1f)
+    private val zero = listOf(0f, 0f, 0f)
+
+    @Test
+    fun `the default look is no placed form`() {
+        assertEquals(null, placedOrNull("{a:1}", "{a:1}", "fixed", one, zero))
+    }
+
+    @Test
+    fun `different components make a placed form`() {
+        assertEquals(Placed("{b:2}", "fixed", one, zero), placedOrNull("{b:2}", "{a:1}", "fixed", one, zero))
+    }
+
+    @Test
+    fun `a non-default display, scale or translation makes a placed form`() {
+        assertNotEquals(null, placedOrNull("{a:1}", "{a:1}", "gui", one, zero))
+        assertNotEquals(null, placedOrNull("{a:1}", "{a:1}", "fixed", listOf(2f, 1f, 1f), zero))
+        assertNotEquals(null, placedOrNull("{a:1}", "{a:1}", "fixed", one, listOf(0f, 0.5f, 0f)))
+    }
+}

@@ -9,6 +9,7 @@ import lt.tomexas.itemembed.core.Placed
 import lt.tomexas.itemembed.core.RenderComponents
 import lt.tomexas.itemembed.core.displayContextOf
 import lt.tomexas.itemembed.core.isSendable
+import lt.tomexas.itemembed.core.placedOrNull
 import lt.tomexas.itemembed.core.toSnbt
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Registry
@@ -56,8 +57,7 @@ object NexoItemReader {
         val display = displayContextOf(props.displayTransform.name)
         val scale = props.scale.let { listOf(it.x, it.y, it.z) }
         val translation = props.translation.let { listOf(it.x, it.y, it.z) }
-        val defaultLook = placed == renderComponents(stack).toSnbt() && display == "fixed" && scale == listOf(1f, 1f, 1f) && translation == listOf(0f, 0f, 0f)
-        return if (defaultLook) null else Placed(placed, display, scale, translation)
+        return placedOrNull(placed, renderComponents(stack).toSnbt(), display, scale, translation)
     }
 
     /** The item's custom name, else its item name, as plain text. */

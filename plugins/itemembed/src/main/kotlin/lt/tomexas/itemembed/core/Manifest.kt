@@ -70,6 +70,12 @@ data class Placed(
 /** Whether the API will accept this: every scale and translation value finite and within 16. */
 fun Placed.isSendable(): Boolean = (scale + translation).all { it.isFinite() && Math.abs(it) <= 16f }
 
+/** The placed form, or null when it looks the same as the item itself (same components, fixed display, unit scale, no offset). */
+fun placedOrNull(placedComponents: String, ownComponents: String, display: String, scale: List<Float>, translation: List<Float>): Placed? {
+    val defaultLook = placedComponents == ownComponents && display == "fixed" && scale == listOf(1f, 1f, 1f) && translation == listOf(0f, 0f, 0f)
+    return if (defaultLook) null else Placed(placedComponents, display, scale, translation)
+}
+
 /** The API display context for an ItemDisplayTransform name; NONE has no context, so it renders as fixed. */
 fun displayContextOf(name: String): String = name.lowercase().let { if (it == "none") "fixed" else it }
 
