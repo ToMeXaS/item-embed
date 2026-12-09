@@ -8,6 +8,7 @@ import { addGlints } from './glint';
 import { buildItemLights } from './lights';
 import { disposeObject } from './dispose';
 import { CAMERA, RENDERER } from './render-config';
+import { hitsModel, pointerNdc } from './cursor-zoom';
 
 export interface ViewOptions { bg: string; lighting: 'item' | 'studio'; autoRotate: number }
 export type GlintMode = 'auto' | 'on' | 'off';
@@ -39,6 +40,9 @@ export class ItemView {
   constructor(private readonly canvas: HTMLCanvasElement, private options: ViewOptions) {
     this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: RENDERER.antialias, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+    // Registered before OrbitControls' own wheel listener, so each wheel step picks its zoom mode first: toward the
+    // pointer when it is over the model (zoom into a part), toward the centre otherwise.
+    canvas.addEventListener('wheel', this.onWheel, { passive: true });
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
     this.controls.enablePan = false;
@@ -98,7 +102,16 @@ export class ItemView {
     if (this.mode === 'player') {
       this.mode = 'item';
       this.resetView();
+    } else {
+      this.recentre();
     }
+  }
+
+  /** Orbit the model's centre again (cursor zoom moves the orbit point), keeping the user's angle and distance. */
+  private recentre(): void {
+    this.camera.position.sub(this.controls.target);
+    this.controls.target.set(0, 0, 0);
+    this.controls.update();
   }
 
   async showPlayer(mesh: PlayerMeshJson, glint: GlintMode): Promise<void> {
@@ -161,7 +174,13 @@ export class ItemView {
     this.clearItem();
   }
 
+  private readonly onWheel = (e: WheelEvent): void => {
+    const pointer = pointerNdc(e.clientX, e.clientY, this.canvas.getBoundingClientRect());
+    this.controls.zoomToCursor = hitsModel(this.camera, this.displayRoot, pointer);
+  };
+
   dispose(): void {
+    this.canvas.removeEventListener('wheel', this.onWheel);
     cancelAnimationFrame(this.frame);
     this.resizeObserver.disconnect();
     this.clearItem();

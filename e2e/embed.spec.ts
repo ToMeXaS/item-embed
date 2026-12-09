@@ -94,3 +94,40 @@ test('player view renders default skin in diamond armour holding a sword', async
   expect(r.cyan).toBeGreaterThan(500);
   expect(r.magenta).toBeLessThan(10);
 });
+
+test('wheel zoom goes toward the pointer over the model, toward the centre elsewhere', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 600, height: 600 });
+  /** Centre of the drawn model's pixels, relative to the canvas centre, after zooming in with the pointer at (x, y). */
+  const zoomedCentroid = async (x: number, y: number) => {
+    await page.goto(`${baseURL}/embed/?item=hopper_minecart&form=3d&auto_rotate=0`);
+    await page.waitForTimeout(2000); // mesh loaded and drawn
+    await page.mouse.move(x, y);
+    for (let i = 0; i < 6; i++) {
+      await page.mouse.wheel(0, -120);
+      await page.waitForTimeout(50);
+    }
+    await page.waitForTimeout(1000); // damping settles
+    return page.evaluate(async () => {
+      const canvas = document.querySelector('canvas')!;
+      const img = new Image();
+      img.src = canvas.toDataURL('image/png');
+      await img.decode();
+      const c = document.createElement('canvas');
+      c.width = img.width;
+      c.height = img.height;
+      const ctx = c.getContext('2d')!;
+      ctx.drawImage(img, 0, 0);
+      const d = ctx.getImageData(0, 0, c.width, c.height).data;
+      let n = 0, sx = 0, sy = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 0) { const p = i / 4; sx += p % c.width; sy += Math.floor(p / c.width); n++; }
+      return { dx: sx / n / c.width - 0.5, dy: sy / n / c.height - 0.5 };
+    });
+  };
+  const onModel = await zoomedCentroid(230, 380); // lower-left part of the cart
+  const offModel = await zoomedCentroid(40, 40); // empty background
+  // over the model, the point under the pointer stays put: the model grows away from it (up and right)
+  expect(onModel.dx).toBeGreaterThan(offModel.dx + 0.03);
+  expect(onModel.dy).toBeLessThan(offModel.dy - 0.03);
+  // elsewhere, it zooms into the centre
+  expect(Math.abs(offModel.dx)).toBeLessThan(0.05);
+});
