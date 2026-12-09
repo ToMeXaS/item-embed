@@ -11,6 +11,7 @@ import type { Quad } from './geometry';
 import type { ArmorSlot } from './player/model';
 import { equipmentExists, hasEquipmentLayers, SLOT_LAYER_TYPES } from './player/equipment';
 import { resolveEquipment } from './player/equippable';
+import { fitToBlock } from './form3d-mesh';
 import { armourSlotParts, hasGlint } from './player/armour-pieces';
 
 /** How an item is drawn: as its item model (`2d`, Minecraft's own look) or as its 3D form (worn armour). */
@@ -67,18 +68,7 @@ export function armourItemMesh(pack: Pack, itemId: string, components: Component
   const parts = armourSlotParts(pack, worn.slot, worn.assetId, components, images, texture, warnings);
   const solids = separateCoplanar(parts.map((p) => p.quads));
 
-  // Fit: centre the bounding box at (8, 8, 8); shrink (never grow) so the largest side spans at most 16.
-  const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
-  for (const q of solids.flat()) for (const p of q.positions) for (let a = 0; a < 3; a++) {
-    min[a] = Math.min(min[a], p[a]);
-    max[a] = Math.max(max[a], p[a]);
-  }
-  const centre = [0, 1, 2].map((a) => (min[a] + max[a]) / 2);
-  const scale = Math.min(1, 16 / Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2]));
-  const fitted: Quad[] = solids.flat().map((q) => ({
-    ...q,
-    positions: q.positions.map((p) => p.map((v, a) => (v - centre[a]) * scale + 8)) as Quad['positions'],
-  }));
+  const fitted = fitToBlock(solids.flat());
   // Minecraft draws armour without back-face culling (armorCutoutNoCull): through its transparent texels you see
   // the inside of the far side. Emit each face's reverse too, so culling renderers draw it from both sides.
   const twoSided = fitted.flatMap((q) => [q, {
