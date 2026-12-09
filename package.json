@@ -8,6 +8,7 @@
     "typecheck": "pnpm -r --if-present typecheck",
     "fetch-vanilla": "tsx scripts/fetch-vanilla.ts",
     "creative-order": "node scripts/creative-order.mjs",
+    "block-data": "node scripts/block-data.mjs",
     "entity-models": "node scripts/entity-models.mjs",
     "build": "pnpm --filter @mcr/viewer build",
     "start": "pnpm --filter @mcr/server start",
