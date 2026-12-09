@@ -13,10 +13,10 @@ item whose in-game form is 3D but whose inventory icon is flat:
 - **Other entities:**
   - armor stand and end crystal;
   - item frame and glow item frame;
-  - painting;
-  - standing signs and hanging signs.
+  - painting.
 - **Placed blocks:** items that place a block and have a flat icon:
   - doors, with both halves;
+  - standing signs and hanging signs (block models in 26.x);
   - cauldron, brewing stand, hopper, cake, flower pot, bell, lantern, campfire, repeater, comparator, candles,
     iron bars, chain, saplings, flowers and the like.
 - **Nexo furniture:** when a furniture's placed model differs from its inventory icon, show the placed model.
@@ -78,20 +78,21 @@ texture, and any block it carries.
 | `<wood>_chest_boat` | `chest_boat` | `entity/chest_boat/<wood>` |
 | `bamboo_raft` | `raft` | `entity/boat/bamboo` |
 | `bamboo_chest_raft` | `chest_raft` | `entity/chest_boat/bamboo` |
-| `minecart` | `minecart` | `entity/minecart` |
-| `chest_minecart`, `furnace_minecart`, `tnt_minecart`, `hopper_minecart`, `command_block_minecart` | `minecart`, plus the block (see below) | `entity/minecart` |
-| `armor_stand` | `armor_stand` | `entity/armorstand/wood` |
+| `minecart` | `minecart` | `entity/minecart/minecart` |
+| `chest_minecart`, `furnace_minecart`, `tnt_minecart`, `hopper_minecart`, `command_block_minecart` | `minecart`, plus the block (see below) | `entity/minecart/minecart` |
+| `armor_stand` | `armor_stand` | `entity/armorstand/armorstand` |
 | `end_crystal` | `end_crystal` (with base) | `entity/end_crystal/end_crystal` |
-| `<wood>_sign` (every sign wood) | `sign` (standing) | `entity/signs/<wood>` |
-| `<wood>_hanging_sign` | `hanging_sign` | `entity/signs/hanging/<wood>` |
 | `item_frame`, `glow_item_frame` | the block models `block/item_frame`, `block/glow_item_frame` | from the model |
 | `painting` | built from the variant's size: 1 px deep, front = motif, back and edges = `painting/back` | `painting/<variant>` |
 
 Notes on the table:
-- **Minecart blocks:**
-  - The block sits where the game puts it: 6 px above the cart floor, scaled 0.75, centred.
-  - Chest is drawn with the existing chest special model.
-  - Furnace, TNT, hopper and command block use their default-state block models.
+- **Minecart blocks:** the block is placed as `AbstractMinecartRenderer` does:
+  - scale 0.75, translate (−0.5, (offset − 8)/16, 0.5), rotate 90° about Y;
+  - the offset is 8 for the chest, 1 for the hopper and 6 for the others;
+  - the cart model is then drawn under scale (−1, −1, 1).
+
+  The block is drawn as that block's item model (chest, furnace, tnt, hopper, command_block), which is the
+  block's shape.
 - **Paintings:**
   - The variant comes from the `painting/variant` component, default `minecraft:kebab` (1×1).
   - Sizes come from the data pack's `painting_variant` registry, extracted with the block data.
@@ -134,8 +135,9 @@ Armour keeps `ARMOUR_DISPLAY`.
 ## Extraction (per Minecraft version)
 
 - **`scripts/entity-models.mjs` / `Dump.java`:** add the layer factories for `boat`, `chest_boat`, `raft`,
-  `chest_raft`, `minecart`, `armor_stand`, `end_crystal`, `sign` (standing) and `hanging_sign`. The output
-  stays in `entity-models.json`.
+  `chest_raft`, `minecart`, `armor_stand` and `end_crystal`. The output stays in `entity-models.json`.
+- **Blockstates:** the vanilla download (`scripts/fetch-vanilla.ts`) and pack loading (`RENDER_PATH` in
+  `packages/core/src/node.ts`) also keep `assets/*/blockstates/`.
 - **New `scripts/block-data.mjs` plus `BlockData.java`:** like `CreativeOrder.java`, this loads the vanilla data
   pack and runs the game. For every `BlockItem` it writes:
   - the item id → block id;
