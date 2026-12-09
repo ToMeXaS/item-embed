@@ -3,7 +3,7 @@ import fastifyStatic from '@fastify/static';
 import { LRUCache } from 'lru-cache';
 import { createHash } from 'node:crypto';
 import {
-  canonicalKey, DISPLAY_CONTEXTS, encodePng, evaluateItem, itemIcon, listItems, supportsForm3d, type ItemForm, parseComponents, PLAYER_SLOTS, RenderError, renderItem, renderPlayer, withNs,
+  canonicalKey, DISPLAY_CONTEXTS, encodePng, evaluateItem, itemIcon, listItems, resolveManifestItem, type Components, supportsForm3d, type ItemForm, parseComponents, PLAYER_SLOTS, RenderError, renderItem, renderPlayer, withNs,
   type DisplayContext, type ErrorCode, type Pack, type PlayerSlot, type SlotItem,
 } from '@mcr/core';
 import type { PackRegistry } from './registry';
@@ -88,6 +88,16 @@ export function buildApp({
     return reply.status(500).send({ code: 'INTERNAL', message: 'internal error' });
   });
 
+  /**
+   * What a requested item id renders as: a manifest item (registered packs' own manifest) becomes its base item with
+   * its components, the request's merged on top; any other id renders as itself.
+   */
+  function resolveRequest(pack: Pack, id: string, components: Components): { item: string; components: Components; as?: string } {
+    const manifest = registry.ids().includes(pack.id) ? registry.manifest(pack.id) : undefined;
+    const m = resolveManifestItem(manifest, id, components);
+    return m ? { ...m, as: withNs(id) } : { item: id, components };
+  }
+
   /** pack=<registered id> or pack=https://… (anonymous, URL-addressed; optional pack_sha1 pins a version). */
   async function resolvePack(q: Record<string, unknown>, client: string): Promise<{ pack: Pack }> {
     const param = first(q.pack) ?? 'vanilla';
@@ -111,9 +121,10 @@ export function buildApp({
     const q = req.query as Record<string, unknown>;
     const { pack } = await resolvePack(q, req.ip);
     const components = parseComponents(first(q.components));
-    evaluateItem(pack, id, { components, display: 'gui', use: 0 }); // throws UNKNOWN_ITEM
+    const target = resolveRequest(pack, id, components);
+    evaluateItem(pack, target.item, { components: target.components, display: 'gui', use: 0 }); // throws UNKNOWN_ITEM
     reply.header('cache-control', REVALIDATE);
-    return { id: withNs(id), form3d: supportsForm3d(pack, id, components) };
+    return { id: withNs(id), form3d: supportsForm3d(pack, target.item, target.components) };
   });
 
   app.get('/api/item/:id/mesh', async (req, reply) => {
@@ -130,7 +141,9 @@ export function buildApp({
 
     let entry = cache.get(key);
     if (!entry) {
-      const mesh = renderItem(pack, id, { components, display, use, form });
+      const target = resolveRequest(pack, id, components);
+      const mesh = renderItem(pack, target.item, { components: target.components, display, use, form });
+      if (target.as) mesh.item = target.as; // a manifest item is reported under its own id
       entry = { body: JSON.stringify(toWire(mesh)), etag: `"${createHash('sha1').update(key).digest('hex').slice(0, 16)}"` };
       cache.set(key, entry);
     }
@@ -155,7 +168,8 @@ export function buildApp({
     const key = canonicalKey({ renderer: rendererVersion, kind: 'icon', pack: pack.id, hash: pack.hash, id: withNs(id), components, size, ...formKey(form) });
     let entry = icons.get(key);
     if (!entry) {
-      entry = { png: Buffer.from(encodePng(itemIcon(pack, id, components, { size, form }))), etag: `"${createHash('sha1').update(key).digest('hex').slice(0, 16)}"` };
+      const target = resolveRequest(pack, id, components);
+      entry = { png: Buffer.from(encodePng(itemIcon(pack, target.item, target.components, { size, form }))), etag: `"${createHash('sha1').update(key).digest('hex').slice(0, 16)}"` };
       icons.set(key, entry);
     }
     reply.header('etag', entry.etag).header('cache-control', REVALIDATE);

@@ -123,3 +123,42 @@ describe('PUT /api/packs/:id (pack upload)', () => {
     expect(restarted.read('assets/test/items/gem.json')).toBeDefined();
   });
 });
+
+describe('manifest item ids in item routes', () => {
+  async function withManifest() {
+    const s = setup();
+    await put(s.app, '/api/packs/srv', packZip());
+    await put(s.app, '/api/packs/srv/manifest', JSON.stringify(MANIFEST), { 'content-type': 'application/json' });
+    return s.app;
+  }
+
+  it('renders a manifest id as its base item with its components, reported under the manifest id', async () => {
+    const app = await withManifest();
+    const res = await app.inject('/api/item/test:shiny/mesh?pack=srv');
+    expect(res.statusCode).toBe(200);
+    const mesh = res.json<{ item: string; glint: boolean; quads: unknown[] }>();
+    expect(mesh.item).toBe('test:shiny');
+    expect(mesh.glint).toBe(true); // from the manifest's components
+    const plain = (await app.inject('/api/item/test:gem/mesh?pack=srv')).json<{ glint: boolean }>();
+    expect(plain.glint).toBe(false);
+    // request components merge over the manifest's
+    const off = (await app.inject(`/api/item/test:shiny/mesh?pack=srv&components=${encodeURIComponent('{enchantment_glint_override:false}')}`)).json<{ glint: boolean }>();
+    expect(off.glint).toBe(false);
+  });
+
+  it('icons and info work by manifest id; the ETag follows the manifest', async () => {
+    const app = await withManifest();
+    const icon = await app.inject('/api/item/test:shiny/icon.png?pack=srv');
+    expect(icon.statusCode).toBe(200);
+    expect((await app.inject('/api/item/test:shiny/info?pack=srv')).json<{ id: string }>().id).toBe('test:shiny');
+    const before = (await app.inject('/api/item/test:shiny/mesh?pack=srv')).headers.etag;
+    const renamed = { version: 1, items: [{ id: 'test:shiny', name: 'Renamed', base: 'test:gem' }] };
+    await put(app, '/api/packs/srv/manifest', JSON.stringify(renamed), { 'content-type': 'application/json' });
+    expect((await app.inject('/api/item/test:shiny/mesh?pack=srv')).headers.etag).not.toBe(before);
+  });
+
+  it('unknown ids still 404', async () => {
+    const app = await withManifest();
+    expect((await app.inject('/api/item/test:nope/mesh?pack=srv')).statusCode).toBe(404);
+  });
+});
