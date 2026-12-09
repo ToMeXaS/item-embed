@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { listItems } from '../src/listing';
+import { parseManifest } from '../src/manifest';
 import { parseComponents } from '../src/components';
 import { renderItem } from '../src/render';
 import { fixturePack, makePng } from './helpers';
@@ -76,5 +77,37 @@ describe.skipIf(!hasVanilla)('listItems (vanilla)', () => {
     const { items } = listItems(v);
     expect(items.slice(0, 3)).toEqual(['minecraft:oak_log', 'minecraft:oak_wood', 'minecraft:stripped_oak_log']);
     expect(items.slice(CREATIVE_ORDER.length)).toEqual(expect.arrayContaining(['minecraft:air', 'minecraft:knowledge_book', 'minecraft:written_book']));
+  });
+});
+
+describe('listItems with an item manifest', () => {
+  const manifest = parseManifest(
+    {
+      version: 1,
+      items: [
+        { id: 'nexo:forest_hat', name: 'Forest Hat', base: 'feather', components: '{custom_model_data:{floats:[1.0f]}}' },
+        { id: 'nexo:forest_axe', name: 'Forest Axe', base: 'stick' },
+        { id: 'nexo:cancel_icon', base: 'paper', hidden: true },
+      ],
+    },
+    pack,
+  );
+
+  it('lists visible manifest items first, by id, with their names', () => {
+    const { items, names } = listItems(pack, manifest);
+    expect(items.slice(0, 2)).toEqual(['nexo:forest_hat', 'nexo:forest_axe']);
+    expect(items).not.toContain('nexo:cancel_icon');
+    expect(items.filter((i) => i === 'nexo:forest_axe')).toHaveLength(1); // its own item file isn't listed again
+    expect(names).toEqual({ 'nexo:forest_hat': 'Forest Hat', 'nexo:forest_axe': 'Forest Axe' });
+  });
+
+  it('drops the custom_model_data variants a manifest item stands for', () => {
+    const labels = listItems(pack, manifest).variants.map((v) => v.label);
+    expect(labels).not.toContain('feather #1');
+    expect(labels).toContain('feather #2.5');
+  });
+
+  it('without a manifest: unchanged, no names', () => {
+    expect(listItems(pack).names).toEqual({});
   });
 });

@@ -1,6 +1,8 @@
 import { readJson, type Pack } from './pack';
 import { stripNs, withNs } from './ids';
 import { CREATIVE_ORDER } from './creative-order';
+import { canonicalKey, parseComponents } from './components';
+import type { ItemManifest } from './manifest';
 
 /** A model reachable only through custom_model_data (how Nexo and similar plugins add items to vanilla ones). */
 export interface ItemVariant {
@@ -13,7 +15,12 @@ export interface ItemVariant {
   model: string;
 }
 
-export interface ItemListing { items: string[]; variants: ItemVariant[] }
+export interface ItemListing {
+  items: string[];
+  variants: ItemVariant[];
+  /** Display names of manifest items, by id. */
+  names: Record<string, string>;
+}
 
 const ITEMS_JSON = /^assets\/([^/]+)\/items\/(.+)\.json$/;
 
@@ -128,9 +135,10 @@ function shape(def: unknown): string {
 
 /**
  * The items a pack defines, for pickers: item definitions (older-path duplicates with the same model hidden,
- * keeping the shortest id) plus every custom_model_data variant as its own entry.
+ * keeping the shortest id) plus every custom_model_data variant as its own entry. With an item manifest, its visible
+ * items lead (by their real ids, with names), and the definitions and variants they stand for are not repeated.
  */
-export function listItems(pack: Pack): ItemListing {
+export function listItems(pack: Pack, manifest?: ItemManifest): ItemListing {
   const defs = pack
     .list('assets/')
     .map((p) => ITEMS_JSON.exec(p))
@@ -162,5 +170,14 @@ export function listItems(pack: Pack): ItemListing {
       variants.push({ item: id, components, label: `${id.slice(id.indexOf(':') + 1)} #${cmdLabel(cmd)}`, model });
     }
   }
-  return { items, variants };
+  if (!manifest) return { items, variants, names: {} };
+
+  const key = (item: string, components: string) => `${item}|${canonicalKey(parseComponents(components))}`;
+  const covered = new Set(manifest.items.map((i) => key(i.base, i.components)));
+  const visible = manifest.items.filter((i) => !i.hidden);
+  return {
+    items: [...visible.map((i) => i.id), ...items.filter((id) => !manifest.byId.has(id))],
+    variants: variants.filter((v) => !covered.has(key(v.item, v.components))),
+    names: Object.fromEntries(visible.filter((i) => i.name).map((i) => [i.id, i.name!])),
+  };
 }
