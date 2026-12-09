@@ -9,6 +9,7 @@ import { SkinResolver } from './skins';
 import { rendererVersion } from './version';
 import { UrlPackCache } from './url-packs';
 import { packFromUpload, UploadStore } from './upload-store';
+import { watchPack } from './watch';
 import { LayeredPack, parseManifest } from '@mcr/core';
 import { fileURLToPath } from 'node:url';
 
@@ -42,7 +43,19 @@ for (const p of config.packs) {
     continue;
   }
   if (p.path) {
-    registry.add(loadPackFromPath(p.id, p.path), parent);
+    const path = p.path;
+    registry.add(loadPackFromPath(p.id, path), parent);
+    if (p.watch !== false) {
+      // reload when the file changes (e.g. /nexo reload rewriting plugins/Nexo/pack/pack.zip); keep the last good copy
+      watchPack(path, () => {
+        try {
+          registry.replace(loadPackFromPath(p.id, path));
+          console.log(`pack ${p.id}: reloaded from ${path}`);
+        } catch (e) {
+          console.warn(`pack ${p.id}: reload failed, keeping the previous version: ${(e as Error).message}`);
+        }
+      });
+    }
     continue;
   }
   const source = new RemotePackSource(
