@@ -159,9 +159,26 @@ export async function registerUploadRoutes(app: FastifyInstance, registry: PackR
   const scenes = opts.scenes;
   if (scenes) {
     const maxSceneBytes = opts.maxSceneBytes ?? 20 * 1024 * 1024;
-    app.put('/api/packs/:id/scenes/:name', async (req, reply) => {
+    const tooLarge = { code: 'SCENE_TOO_LARGE', message: `the file is larger than ${maxSceneBytes} bytes` };
+    app.put('/api/packs/:id/scenes/:name', {
+      // Runs before the body is read: token first, then the declared size.
+      onRequest: async (req, reply) => {
+        try {
+          authorize(req);
+          if (Number(req.headers['content-length']) > maxSceneBytes) throw new UploadError(413, tooLarge.code, tooLarge.message);
+        } catch (e) {
+          return fail(reply, e);
+        }
+      },
+      // A body over the parser's limit is a too-large scene here, not a too-large pack.
+      errorHandler: (err, req, reply) => {
+        const e = err as { code?: string; statusCode?: number };
+        if (e.code === 'FST_ERR_CTP_BODY_TOO_LARGE' || e.statusCode === 413) return reply.status(413).send(tooLarge);
+        return app.errorHandler(err, req, reply);
+      },
+    }, async (req, reply) => {
       try {
-        const id = authorize(req);
+        const { id } = req.params as { id: string };
         const { name } = req.params as { name: string };
         if (!SCENE_NAME.test(name)) throw new UploadError(400, 'BAD_SCENE', 'scene names are lowercase letters, digits, "-" or "_" (at most 64)');
         if (!Buffer.isBuffer(req.body)) throw new UploadError(400, 'BAD_SCENE', 'send the .schem file as application/octet-stream');

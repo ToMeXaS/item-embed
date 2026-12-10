@@ -28,12 +28,12 @@ function blockPack(): MemoryPack {
 }
 const floor = schemV3({ size: [2, 1, 1], palette: ['minecraft:air', 'minecraft:stone', 'minecraft:ghost'], data: [1, 2] });
 
-export function setupScenes() {
+export function setupScenes(maxSceneBytes?: number, maxPackBytes?: number) {
   const dataDir = mkdtempSync(join(tmpdir(), 'mcr-scn-'));
   const registry = new PackRegistry(blockPack());
   registry.add(packFromUpload('srv', undefined, undefined));
   const scenes = new SceneStore(dataDir);
-  const app = buildApp({ registry, scenes, uploads: { store: new UploadStore(dataDir), tokens: new Map([['srv', TOKEN]]), scenes } });
+  const app = buildApp({ registry, scenes, uploads: { store: new UploadStore(dataDir), tokens: new Map([['srv', TOKEN]]), scenes, ...(maxSceneBytes ? { maxSceneBytes } : {}), ...(maxPackBytes ? { maxPackBytes } : {}) } });
   const put = (name: string, body: Uint8Array, auth = TOKEN) =>
     app.inject({ method: 'PUT', url: `/api/packs/srv/scenes/${name}`, payload: Buffer.from(body), headers: { 'content-type': 'application/octet-stream', authorization: `Bearer ${auth}` } });
   return { app, put, scenes };
@@ -46,6 +46,29 @@ describe('PUT /api/packs/:id/scenes/:name', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ name: 'spawn', size: [2, 1, 1], blocks: 2, warnings: ['unknown block minecraft:ghost: not drawn'] });
     expect(scenes.list('srv').map((s) => s.name)).toEqual(['spawn']);
+  });
+
+  it('rejects an over-limit body by its Content-Length, after checking the token', async () => {
+    const { put, app, scenes } = setupScenes(64);
+    const body = new Uint8Array(100);
+    const res = await put('spawn', body);
+    expect(res.statusCode).toBe(413);
+    expect(res.json()).toMatchObject({ code: 'SCENE_TOO_LARGE' });
+    expect(scenes.list('srv')).toEqual([]);
+    expect((await put('spawn', body, 'nope')).statusCode).toBe(403);
+    const anon = await app.inject({ method: 'PUT', url: '/api/packs/srv/scenes/spawn', payload: Buffer.from(body), headers: { 'content-type': 'application/octet-stream' } });
+    expect(anon.statusCode).toBe(401);
+  });
+
+  it('checks the token and the scene limit before the pack-size body limit applies', async () => {
+    const { put, app } = setupScenes(64, 32);
+    const body = new Uint8Array(100);
+    expect((await put('spawn', body, 'nope')).statusCode).toBe(403);
+    const big = await put('spawn', body);
+    expect(big.statusCode).toBe(413);
+    expect(big.json()).toMatchObject({ code: 'SCENE_TOO_LARGE' });
+    const anon = await app.inject({ method: 'PUT', url: '/api/packs/srv/scenes/spawn', payload: Buffer.from(body), headers: { 'content-type': 'application/octet-stream' } });
+    expect(anon.statusCode).toBe(401);
   });
 
   it('needs the pack token', async () => {
