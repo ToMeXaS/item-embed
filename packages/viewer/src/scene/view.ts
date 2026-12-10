@@ -7,22 +7,13 @@ import { applyDisplay } from './display';
 import { addGlints } from './glint';
 import { buildItemLights } from './lights';
 import { disposeObject } from './dispose';
+import { loadAtlasTexture } from './texture';
 import { CAMERA, RENDERER } from './render-config';
 import { modelPointAt, pointerNdc } from './cursor-zoom';
 import { clampOffset, draggedOffset, offsetKeeping, offsetLimit, type ViewOffset } from './view-offset';
 
 export interface ViewOptions { bg: string; lighting: 'item' | 'studio'; autoRotate: number }
 export type GlintMode = 'auto' | 'on' | 'off';
-
-async function loadTexture(base64: string): Promise<THREE.Texture> {
-  const texture = await new THREE.TextureLoader().loadAsync(`data:image/png;base64,${base64}`);
-  texture.magFilter = THREE.NearestFilter;
-  texture.minFilter = THREE.NearestFilter;
-  texture.generateMipmaps = false;
-  texture.flipY = false;
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
 
 export class ItemView {
   private readonly renderer: THREE.WebGLRenderer;
@@ -42,6 +33,11 @@ export class ItemView {
   /** For the wheel step in progress: the model point under the pointer (world space) and the pointer (NDC). */
   private zoomAnchor: { point: THREE.Vector3; pointer: { x: number; y: number } } | null = null;
   private drag: { id: number; x: number; y: number } | null = null;
+  /** The schematic backdrop: its own scene and camera (a far plane fitted to it), drawn before the item. */
+  private readonly backdrop = new THREE.Scene();
+  private readonly backdropCamera = new THREE.PerspectiveCamera();
+  private backdropObject: THREE.Object3D | null = null;
+  private backdropFar: number = CAMERA.far;
 
   constructor(private readonly canvas: HTMLCanvasElement, private options: ViewOptions) {
     this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: RENDERER.antialias, preserveDrawingBuffer: true });
@@ -73,7 +69,7 @@ export class ItemView {
       this.controls.update();
       const t = this.clock.getElapsedTime();
       for (const g of this.glints) g.update(t);
-      this.renderer.render(this.scene, this.camera);
+      this.renderFrame();
     };
     loop();
   }
@@ -97,12 +93,12 @@ export class ItemView {
   }
 
   async show(mesh: ItemMeshJson, display: DisplayContext | 'none', glint: GlintMode): Promise<void> {
-    const atlas = await loadTexture(mesh.atlas.png);
+    const atlas = await loadAtlasTexture(mesh.atlas.png);
     const item = buildItemObject(mesh, atlas);
     let glints: { update(seconds: number): void }[] = [];
     const wantGlint = glint === 'on' || (glint === 'auto' && mesh.glint);
     if (wantGlint && mesh.glintTexture) {
-      const glintTexture = await loadTexture(mesh.glintTexture);
+      const glintTexture = await loadAtlasTexture(mesh.glintTexture);
       glints = addGlints(item, glintTexture, atlas);
     }
     this.clearItem();
@@ -122,12 +118,12 @@ export class ItemView {
   }
 
   async showPlayer(mesh: PlayerMeshJson, glint: GlintMode): Promise<void> {
-    const atlas = await loadTexture(mesh.atlas.png);
-    const heldAtlases = await Promise.all(mesh.held.map((h) => loadTexture(h.mesh.atlas.png)));
+    const atlas = await loadAtlasTexture(mesh.atlas.png);
+    const heldAtlases = await Promise.all(mesh.held.map((h) => loadAtlasTexture(h.mesh.atlas.png)));
     const player = buildPlayerObject(mesh, atlas, heldAtlases);
     let glints: { update(seconds: number): void }[] = [];
     if (glint !== 'off' && mesh.glintTexture) {
-      const glintTexture = await loadTexture(mesh.glintTexture);
+      const glintTexture = await loadAtlasTexture(mesh.glintTexture);
       player.traverse((obj) => {
         if (!obj.name.startsWith('part:') && !obj.name.startsWith('held:')) return;
         if (glint === 'auto' && !obj.userData.glint) return;
@@ -159,7 +155,7 @@ export class ItemView {
 
   screenshot(size?: number): string {
     if (!size) {
-      this.renderer.render(this.scene, this.camera);
+      this.renderFrame();
       return this.canvas.toDataURL('image/png');
     }
     const prev = new THREE.Vector2();
@@ -169,7 +165,7 @@ export class ItemView {
     this.renderer.setSize(size, size, false);
     this.camera.aspect = 1;
     this.applyOffset(size, size);
-    this.renderer.render(this.scene, this.camera);
+    this.renderFrame();
     const url = this.canvas.toDataURL('image/png');
     this.renderer.setPixelRatio(prevRatio);
     this.renderer.setSize(prev.x, prev.y, false);
@@ -180,6 +176,20 @@ export class ItemView {
   /** Removes the currently shown item (e.g. after a failed load). */
   clear(): void {
     this.clearItem();
+  }
+
+  /** Shows a scene backdrop behind the item (null removes it); the previous one is disposed. */
+  setScene(obj: THREE.Object3D | null): void {
+    if (this.backdropObject) {
+      this.backdrop.remove(this.backdropObject);
+      disposeObject(this.backdropObject);
+    }
+    this.backdropObject = obj;
+    if (obj) {
+      this.backdrop.add(obj);
+      const sphere = new THREE.Box3().setFromObject(obj).getBoundingSphere(new THREE.Sphere());
+      this.backdropFar = sphere.center.length() + sphere.radius + CAMERA.maxDistance + 1;
+    }
   }
 
   private readonly onWheel = (e: WheelEvent): void => {
@@ -254,6 +264,7 @@ export class ItemView {
     cancelAnimationFrame(this.frame);
     this.resizeObserver.disconnect();
     this.clearItem();
+    this.setScene(null);
     this.controls.dispose();
     this.renderer.dispose();
   }
@@ -264,6 +275,27 @@ export class ItemView {
       disposeObject(old);
     }
     this.glints = [];
+  }
+
+  /**
+   * The backdrop first, with its own far plane, then (depth cleared) the item exactly as before: the item keeps its
+   * depth range (see render-config.ts) and is never hidden inside the build. Both share the camera's position,
+   * orbit and view offset.
+   */
+  private renderFrame(): void {
+    if (!this.backdropObject) {
+      this.renderer.autoClear = true;
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+    this.renderer.autoClear = false;
+    this.renderer.clear();
+    this.backdropCamera.copy(this.camera);
+    this.backdropCamera.far = this.backdropFar;
+    this.backdropCamera.updateProjectionMatrix();
+    this.renderer.render(this.backdrop, this.backdropCamera);
+    this.renderer.clearDepth();
+    this.renderer.render(this.scene, this.camera);
   }
 
   private resize(): void {

@@ -195,6 +195,8 @@ details.inline > summary { font-weight: 400; }
 .swatches [data-bg='sky'] { background: linear-gradient(#7ea7ff, #e9f1ff); }
 .swatches [data-bg='dark'] { background: #1c2226; }
 .swatches [data-bg='light'] { background: #f4f6f7; }
+.scene-pick { display: inline-flex; align-items: center; gap: 6px; }
+.scene-pick[hidden] { display: none; }
 
 .code { border: 1px solid var(--line); border-radius: var(--radius); background: var(--code-bg); overflow: hidden; }
 .code-head { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px 8px 14px; border-bottom: 1px solid var(--line); font-weight: 700; font-size: 0.92rem; }

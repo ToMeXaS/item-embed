@@ -1,4 +1,8 @@
 import type { ApiError, ItemMeshJson, PlayerMeshJson } from '@mcr/core/wire';
+import type { SceneMeshJson } from '@mcr/core/wire';
+import { buildSceneObject } from '../scene/scene-backdrop';
+import { loadAtlasTexture } from '../scene/texture';
+import { disposeObject } from '../scene/dispose';
 import { ItemView } from '../scene/view';
 import { applySet, meshUrl, parseEmbedParams, playerMeshUrl, type EmbedParams } from './params';
 import { isInbound, post } from './protocol';
@@ -51,6 +55,31 @@ async function load(p: EmbedParams): Promise<void> {
   }
 }
 
+let sceneToken = 0;
+
+/** Draws a scene behind the item (from this server only), or removes it. Failures leave the item as it is. */
+async function loadScene(pack: string, name: string | null): Promise<void> {
+  const token = ++sceneToken;
+  if (!name) return view.setScene(null);
+  try {
+    const q = new URLSearchParams();
+    if (pack !== 'vanilla') q.set('pack', pack);
+    const res = await fetch(`/api/scenes/${encodeURIComponent(name)}/mesh?${q}`);
+    if (token !== sceneToken) return;
+    if (!res.ok) {
+      const err = (await res.json().catch(() => ({ message: res.statusText }))) as { message: string };
+      if (token === sceneToken) post({ type: 'mcr:error', code: 'SCENE', message: err.message });
+      return;
+    }
+    const mesh = (await res.json()) as SceneMeshJson;
+    const obj = buildSceneObject(mesh, await loadAtlasTexture(mesh.atlas.png));
+    if (token !== sceneToken) return disposeObject(obj);
+    view.setScene(obj);
+  } catch (e) {
+    if (token === sceneToken) post({ type: 'mcr:error', code: 'SCENE', message: (e as Error).message });
+  }
+}
+
 function setupUi(): void {
   displaySelect.hidden = params.view === 'player';
   ui.style.display = params.ui ? 'flex' : 'none';
@@ -81,6 +110,9 @@ window.addEventListener('message', (event) => {
     }
     case 'mcr:resetView':
       view.resetView();
+      break;
+    case 'mcr:scene':
+      void loadScene(typeof msg.pack === 'string' ? msg.pack : 'vanilla', typeof msg.name === 'string' ? msg.name : null);
       break;
     case 'mcr:screenshot': {
       const size = typeof msg.size === 'number' && msg.size > 0 ? Math.min(2048, Math.round(msg.size)) : undefined;

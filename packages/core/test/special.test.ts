@@ -6,7 +6,7 @@ import { fixturePack, makePng } from './helpers';
 import { hasVanilla, vanillaPack } from './vanilla';
 
 const A = 'assets/minecraft/';
-/** A special item; 26.x places the model with the item definition's transformation (values as in vanilla 26.3). */
+/** A special item; 26.x places the model with the item definition's transformation (values as in vanilla 26.3 and 26.4). */
 const special = (model: Record<string, unknown>, base: string, transformation?: Record<string, unknown>) => ({
   model: { type: 'minecraft:special', base, model, ...(transformation ? { transformation } : {}) },
 });

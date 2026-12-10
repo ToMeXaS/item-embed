@@ -6,6 +6,7 @@ import { attachScrollbar } from './mc-scrollbar';
 import { padGrid } from './grid-fill';
 import { packFromQuery, queryWithPack } from './pack-query';
 import { consoleLine } from './console-log';
+import { sceneChoice } from './scene-picker';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const origin = location.origin;
@@ -394,6 +395,7 @@ $('pack-select').addEventListener('input', () => {
   state.pack = { mode: 'registered', id: $<HTMLSelectElement>('pack-select').value };
   rememberPack();
   void loadItems(true);
+  void loadScenes();
 });
 
 // ---------- popovers over the preview (item options, embed code): one open at a time ----------
@@ -476,6 +478,36 @@ const send = (msg: object) => frame.contentWindow?.postMessage(msg, origin);
 $('reset').addEventListener('click', () => send({ type: 'mcr:resetView' }));
 $('download').addEventListener('click', () => send({ type: 'mcr:screenshot', id: `save-${Date.now()}`, size: 1024 }));
 
+// ---------- scene backdrop (uploaded schematics; playground only) ----------
+function sendScene(): void {
+  send({ type: 'mcr:scene', pack: state.pack.id, name: state.scene });
+}
+
+/** Fills the Scene dropdown with the pack's scenes; a selection the pack no longer has falls back to none. */
+async function loadScenes(): Promise<void> {
+  let list: { name: string }[] = [];
+  try {
+    const res = await fetch(`/api/scenes?${packQuery(state)}`);
+    if (res.ok) list = ((await res.json()) as { scenes: { name: string }[] }).scenes;
+  } catch {
+    // no scenes
+  }
+  const { names, selected } = sceneChoice(list, state.scene);
+  const select = $<HTMLSelectElement>('scene-select');
+  select.replaceChildren(new Option('None', ''), ...names.map((n) => new Option(n, n)));
+  select.value = selected ?? '';
+  $('scene-pick').hidden = names.length === 0;
+  if (selected !== state.scene) {
+    state.scene = selected;
+    sendScene();
+  }
+}
+
+$('scene-select').addEventListener('change', () => {
+  state.scene = $<HTMLSelectElement>('scene-select').value || null;
+  sendScene();
+});
+
 $('copy').addEventListener('click', async () => {
   const text = $('snippet').textContent ?? '';
   const button = $('copy');
@@ -504,6 +536,7 @@ let eventCount = 0;
 window.addEventListener('message', (event) => {
   if (event.source !== frame.contentWindow || typeof event.data?.type !== 'string') return;
   const data = event.data as { type: string; id?: string; dataUrl?: string; message?: string; warnings?: unknown[] };
+  if (data.type === 'mcr:ready') sendScene();
   if (data.type === 'mcr:screenshot' && data.dataUrl && data.id?.startsWith('save-')) {
     const a = document.createElement('a');
     a.href = data.dataUrl;
@@ -537,6 +570,7 @@ async function init() {
     state.pack = { mode: 'registered', id: asked.id };
   }
   await loadItems(asked !== undefined && 'id' in asked);
+  await loadScenes();
   if (asked && 'error' in asked) setStatus('error', asked.error);
 }
 void init();

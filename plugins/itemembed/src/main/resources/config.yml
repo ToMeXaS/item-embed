@@ -15,3 +15,7 @@ auto-sync: true
 
 # Item icons kept in memory for other plugins.
 icon-cache-size: 512
+
+# Another folder to look in for <name>.schem when running /itemembed scene upload <name>, after
+# plugins/FastAsyncWorldEdit/schematics and plugins/WorldEdit/schematics. Relative to the server folder.
+scene-dir: ""

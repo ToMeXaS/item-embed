@@ -1,6 +1,6 @@
 # ItemEmbed — notes for Claude
 
-Embeddable 3D viewer and API for Minecraft items (version in `minecraft-version.json`, currently 26.3), plus a
+Embeddable 3D viewer and API for Minecraft items (version in `minecraft-version.json`, currently 26.4), plus a
 Paper plugin that keeps the API in sync with a server's Nexo items. Read `README.md` for the user-facing API.
 
 ## How the parts fit
@@ -12,19 +12,23 @@ Paper plugin that keeps the API in sync with a server's Nexo items. Read `README
     - `entity-models.json`: entity geometry;
     - `block-data.json`: block items, default states and painting sizes;
     - `creative-order.ts`.
+  - `src/scene/`: `.schem` (Sponge v2/v3, binary NBT) → culled scene mesh for playground backdrops.
 - **`packages/server`** (`@mcr/server`): Fastify API (`src/app.ts`).
   - Packs come from `packs/packs.json`. Only `"upload"` packs are allowed, fed by the plugin through
     `PUT /api/packs/<id>`.
   - Uploads are stored in `DATA_DIR` (default `.data/`).
+  - Scenes (uploaded `.schem` files) are stored in `DATA_DIR/scenes/<pack>/`.
   - Secrets come from the repo's `.env` (gitignored), loaded at start-up.
 - **`packages/viewer`** (`@mcr/viewer`): three.js. It has three parts:
   - `src/embed`: the iframe embed;
   - `src/api`: the playground at `/api`, with its Minecraft-inventory item grid;
   - `src/scene`: shared rendering and camera controls.
-- **`plugins/itemembed`**: Kotlin Paper 26.3 plugin (Gradle wrapper, JVM 25).
+- **`plugins/itemembed`**: Kotlin Paper plugin (Gradle wrapper, JVM 25). It compiles against the Paper 26.3 API
+  (`api-version` 26.3, which also loads on 26.4 servers); the test server stays on 26.3 until FAWE supports 26.4.
   - It reads Nexo items and uploads the pack plus an item manifest (ids, names, base item, components, furniture
     `placed` forms) after every Nexo pack generation.
   - It also serves icon PNGs to other plugins.
+  - `/itemembed scene upload <name>` uploads `<name>.schem` from the FAWE/WorldEdit schematics folders.
   - `src/.../core/` is pure and unit-tested; the rest is Bukkit glue.
 - **`scripts/`**: Node and Java scripts that download the client (`fetch-vanilla`) and extract data by running the
   game's own code: `creative-order`, `entity-models`, `block-data`. Re-run them after a Minecraft version bump.

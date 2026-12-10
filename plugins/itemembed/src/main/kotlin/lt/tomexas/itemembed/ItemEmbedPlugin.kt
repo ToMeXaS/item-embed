@@ -8,6 +8,8 @@ import lt.tomexas.itemembed.api.ItemEmbedApiImpl
 import lt.tomexas.itemembed.command.ItemEmbedCommand
 import lt.tomexas.itemembed.config.ItemEmbedConfig
 import lt.tomexas.itemembed.core.IconClient
+import lt.tomexas.itemembed.core.SceneUploader
+import lt.tomexas.itemembed.core.SchematicFiles
 import lt.tomexas.itemembed.core.Uploader
 import lt.tomexas.itemembed.core.manifestJson
 import lt.tomexas.itemembed.nexo.NexoItemReader
@@ -54,8 +56,15 @@ class ItemEmbedPlugin : JavaPlugin(), Listener {
         server.servicesManager.register(ItemEmbedApi::class.java, api, this, ServicePriority.Normal)
         ItemEmbed.api = api
 
+        val scenes = token?.let { SceneUploader(settings.apiUrl, settings.packId, it) }
         getCommand("itemembed")?.let { cmd ->
-            val executor = ItemEmbedCommand({ settings }, { sync })
+            val executor = ItemEmbedCommand(
+                { settings },
+                { sync },
+                { scenes },
+                { SchematicFiles.dirs(dataFolder.parentFile, settings.sceneDir) },
+                { task -> server.scheduler.runTaskAsynchronously(this, Runnable(task)) },
+            )
             cmd.setExecutor(executor)
             cmd.tabCompleter = executor
         }

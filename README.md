@@ -1,6 +1,6 @@
 # ItemEmbed
 
-Embeddable 3D viewer and API for Minecraft 26.3 items (the version is set in `minecraft-version.json`).
+Embeddable 3D viewer and API for Minecraft 26.4 items (the version is set in `minecraft-version.json`).
 
 ```html
 <iframe src="https://YOUR-HOST/embed/?item=diamond_sword" width="320" height="320" style="border:0"></iframe>
@@ -74,6 +74,21 @@ items real ids and names: `item=nexo:forest_hat` works in embeds and the item li
 - Helmet slot: a 3D item model (with elements), or `equippable:{slot:"head"}` without `asset_id` (like a carved pumpkin), is worn as the item itself on the head; an explicit `asset_id` always wears the armour layer.
 - Raw mesh: `GET /api/player/mesh` with the same params.
 - Not yet: poses, capes, animal armour (see Known limitations).
+
+## Scenes (schematic backdrops in the playground)
+
+Save a build with WorldEdit or FAWE (`//schem save spawn`), then run `/itemembed scene upload spawn` on the server.
+The playground's **Scene** dropdown lists the pack's scenes; the chosen one is drawn around the previewed item at
+real block scale, with the schematic's origin (where you stood for `//copy`) on the item. Scenes are a preview
+feature: embed links never include them.
+
+- `PUT /api/packs/<id>/scenes/<name>` — the `.schem` file (`application/octet-stream`), with the pack's upload
+  token. At most 20 MiB and 256 blocks per side.
+- `GET /api/scenes?pack=<id>` — `{ pack, scenes: [{ name, size, blocks }] }`.
+- `GET /api/scenes/<name>/mesh?pack=<id>` — the scene mesh (gzip/br, ETag).
+
+Not drawn yet: water and lava, grass and leaf tint, chests, beds, signs, banners, heads and other block entities,
+and mobs or other entities.
 
 ## Caching
 

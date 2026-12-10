@@ -42,6 +42,13 @@ class ItemEmbedConfigTest {
     }
 
     @Test
+    fun `scene-dir is optional, blank means none`() {
+        assertEquals(null, ItemEmbedConfig.parse(mapOf("upload-token" to "t"), emptyMap()).sceneDir)
+        assertEquals(null, ItemEmbedConfig.parse(mapOf("upload-token" to "t", "scene-dir" to "  "), emptyMap()).sceneDir)
+        assertEquals("builds", ItemEmbedConfig.parse(mapOf("upload-token" to "t", "scene-dir" to "builds"), emptyMap()).sceneDir)
+    }
+
+    @Test
     fun `the token never shows in toString`() {
         assertFalse(ItemEmbedConfig.parse(mapOf("upload-token" to "s3cret"), emptyMap()).toString().contains("s3cret"))
     }
