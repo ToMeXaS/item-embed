@@ -5,7 +5,7 @@ Date: 2026-12-10 · Status: approved in chat (approach A), awaiting spec review
 ## Goal
 
 A server owner saves a build with WorldEdit or FAWE (`//schem save spawn`) and runs `/itemembed scene upload spawn`.
-The playground's backdrop picker then offers **Scene: spawn**: the build is drawn around the previewed item at real
+The playground's **Scene** dropdown then offers **spawn**: the build is drawn around the previewed item at real
 block scale, textured with the pack (so Nexo custom blocks look right), and the camera keeps orbiting the item.
 
 Out of scope:
@@ -49,8 +49,9 @@ Each phase ships and is usable on its own:
 - Body: the raw `.schem` (`application/octet-stream`), at most `MAX_SCENE_BYTES` (20 MiB).
 - Validation before storing: the file parses (see Parsing). Errors return 400 `BAD_SCENE` with the parser's
   message. A size over 256 in any dimension, or over 20 MiB, returns 413 `SCENE_TOO_LARGE`.
-- Stored at `DATA_DIR/packs/<id>/scenes/<name>.schem`, written to a temporary file then renamed. Re-uploading a
-  name replaces it. `UploadStore.save` must carry the `scenes/` folder over when it swaps the pack directory.
+- Stored at `DATA_DIR/scenes/<id>/<name>.schem`, written to a temporary file then renamed. Re-uploading a name
+  replaces it. The folder sits outside `DATA_DIR/packs/<id>/`, which `UploadStore.save` replaces as a whole on
+  every pack upload.
 - Reply 200: `{ name, size: [w, h, l], blocks: <non-air count>, warnings: [...] }`.
 
 ### `GET /api/scenes?pack=<id>`
@@ -92,14 +93,15 @@ Each phase ships and is usable on its own:
   units.
   - Unknown blocks are skipped and named once each in `warnings`.
   - Per-palette-entry work (models, quads in block space, occlusion) is computed once and reused for every cell.
-- **Face culling:** a face with a `cullface` direction is dropped when the neighbour in that direction occludes
-  it.
-  - A palette entry occludes when its models include an element covering the full 0–16 cube and every texture on
-    that element is fully opaque.
-  - Cutout and translucent blocks (glass, leaves, ice) also hide faces between identical neighbours, like the
-    game's `skipRendering`.
+- **Face culling:** worked out from the placed quads, after blockstate rotation, so rotated models need no special
+  handling. A quad lying on its block's boundary plane in direction F, and facing F, is dropped when:
+  - the neighbour in direction F *covers* the touching side: its quads facing the opposite way on that plane
+    cover the whole 16×16 square, all with opaque textures (every alpha ≥ 230); or
+  - the neighbour is the same block (same id, any state), its quads cover that square whatever their opacity,
+    and the block is not leaves. This is the game's `skipRendering` for glass, ice, panes and similar blocks.
 - **Shading:** the game's directional face shade is baked into the vertex colour: up 1.0, down 0.5, north/south
-  0.8, east/west 0.6. Faces with `shade: false` stay at 1.0. The scene is drawn unlit (`MeshBasicMaterial`), so the
+  0.8, east/west 0.6. A rotated face uses the game's formula for any normal,
+  `min(1, x²·0.6 + y²·(3 + y)/4 + z²·0.8)`. Faces with `shade: false` stay at 1.0. The scene is drawn unlit (`MeshBasicMaterial`), so the
   item's lights neither darken nor double-shade it.
 - **Translucency:** faces with translucent textures go into a second mesh group, drawn after the opaque group with
   depth write off.
@@ -111,11 +113,14 @@ Each phase ships and is usable on its own:
     groups: { opaque: Buffers; translucent: Buffers };
     warnings: string[];
   }
-  // Buffers: base64 typed arrays, 4 vertices per quad, two triangles per quad implied by the index pattern
-  //   position: Int16 ×3 (model units, relative to the origin block's corner; ±256 blocks × 16 fits)
-  //   uv:       Uint16 ×2 (atlas UV × 65535)
-  //   color:    Uint8 ×4 (RGB = tint × shade, A = 255)
+  // Buffers: { quads: number; position; uv; color }, base64 little-endian typed arrays, 4 vertices per quad
+  // (TL, TR, BR, BL seen from outside, the order MeshQuad uses; the viewer adds the indices):
+  //   position: Float32 ×3, in blocks, relative to the origin block's centre (the item's centre)
+  //   uv:       Float32 ×2, atlas UV with the usual 1/32-texel inset
+  //   color:    Uint8 ×3, RGB = tint × shade
   ```
+- **Atlas:** a shelf-packed atlas (sorted by height, about square), not the item atlas's single column. Hundreds
+  of block textures stacked in one column would be taller than WebGL's texture limit.
 
 ## Fluids (phase 2)
 
@@ -171,27 +176,39 @@ untinted, with one warning per block.
 
 ## Viewer (`packages/viewer`)
 
-- `api/` backdrop picker: after the built-in options it lists one **Scene: <name>** option per entry in
-  `GET /api/scenes?pack=`. The list refreshes when the pack changes. A selected scene that no longer exists falls
-  back to `sky`.
-- `scene/scene-backdrop.ts`: fetches the mesh, decodes the buffers into a `BufferGeometry` per group, and adds it to
-  the three.js scene outside `displayRoot`.
+- `api/` toolbar: a **Scene** dropdown next to the colour swatches, with "None" and one entry per scene in
+  `GET /api/scenes?pack=`.
+  - The list refreshes when the pack changes. A selected scene that no longer exists falls back to None.
+  - The colour swatch still shows behind the scene.
+- The preview is the embed in an iframe. The playground tells it which scene to draw with a new message,
+  `{ type: 'mcr:scene', pack: string, name: string | null }`.
+  - It is sent when the selection changes, and again on every `mcr:ready`, because the iframe reloads when its
+    URL changes.
+  - The embed only fetches `/api/scenes/<name>/mesh` from its own origin.
+  - The public embed URL API is unchanged.
+- `scene/scene-backdrop.ts` decodes the wire into one `THREE.Group`: an opaque and a translucent mesh, both
+  `MeshBasicMaterial` with vertex colours and `alphaTest: 0.1`.
   - Scale: one block = one world unit, the same size as the item's 16-unit model cube.
   - Position: the origin block's centre is at the orbit centre.
   - The scene is aligned to world axes. It is not turned by the item's display transform.
-  - The camera's far plane grows to fit the scene's bounding box; `maxDistance` is unchanged.
-  - The sky colour stays as the clear colour behind the scene.
-- Disposal follows `scene/dispose.ts`: the old scene is freed when the backdrop changes or the pack reloads.
-- Loading shows the existing preview spinner; errors are logged to the playground's console panel.
+- `ItemView.setScene(group | null)` draws the scene in its own pass before the item: clear, draw the scene with a
+  far plane fitted to its bounds, clear depth, draw the item as today.
+  - The item's depth range is unchanged, so its coplanar-face handling still holds.
+  - The item is never hidden inside walls.
+  - The view offset and orbit apply to both passes, because they share the camera's projection and position.
+- Disposal follows `scene/dispose.ts`: the old scene is freed when the selection changes or the embed unloads.
+- Failures are posted as `mcr:error` with code `SCENE`, and the playground's console panel shows them. The item
+  stays visible.
 
 ## Testing
 
 - **core** (vitest):
   - NBT: one test per tag type, gzip, the depth limit, truncated input.
-  - schem: v2 and v3 fixture files made with WorldEdit (small, committed under `test/fixtures/`), the offset →
-    origin rule, varint data over 127 palette entries, rejection of legacy `.schematic`.
-  - mesh: culling between two stone blocks, glass next to glass, stone next to glass, `shade: false`, quads
-    counted for a 3×3×3 cube, an unknown block giving a warning.
+  - schem: v2 and v3 files built in the test with a small NBT writer (`test/scene/nbt-writer.ts`), laid out the
+    way WorldEdit writes them. Covers the offset → origin rule, varint data over 127 palette entries, and
+    rejection of legacy `.schematic`.
+  - mesh: culling between two stone blocks, glass next to glass, stone next to glass, leaves next to leaves (not
+    culled), a rotated stair, `shade: false`, quads counted for a 3×3×3 cube, an unknown block giving a warning.
   - Phase 2: source and flow heights, corner averaging, waterlogged stairs, the tint table.
   - Phase 3: one test per block entity family (placed quads' bounds and textures).
   - Vanilla-dependent tests skip without `.cache`, as today.
