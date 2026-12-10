@@ -63,6 +63,13 @@ class SceneUploaderTest {
     }
 
     @Test
+    fun `warnings may contain brackets and escaped quotes`() {
+        val body = """{"name":"s","size":[1,2,3],"blocks":4,"warnings":["unknown block minecraft:oak_stairs[facing=north]: not drawn","say \"hi\" c:\\x"]}"""
+        assertEquals("1×2×3, 4 blocks; unknown block minecraft:oak_stairs[facing=north]: not drawn; say \"hi\" c:\\x", describeSceneReply(body))
+        assertEquals("1×2×3, 4 blocks", describeSceneReply("""{"name":"s","size":[1,2,3],"blocks":4,"warnings":[]}"""))
+    }
+
+    @Test
     fun `lists the pack's scenes, null when the API cannot be reached`() {
         assertEquals(listOf("arena", "spawn"), uploader().list())
         assertEquals("pack=nexo", seen.single().query)

@@ -50,8 +50,11 @@ class SceneUploader(
 fun describeSceneReply(body: String): String {
     val size = Regex("\"size\"\\s*:\\s*\\[\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*]").find(body)?.groupValues?.drop(1)?.joinToString("×")
     val blocks = Regex("\"blocks\"\\s*:\\s*(\\d+)").find(body)?.groupValues?.get(1)
-    val warnings = Regex("\"warnings\"\\s*:\\s*\\[(.*?)]").find(body)?.groupValues?.get(1)
-        ?.let { list -> Regex("\"((?:\\\\.|[^\"\\\\])*)\"").findAll(list).map { it.groupValues[1] }.toList() }
+    val warnings = Regex("\"warnings\"\\s*:\\s*\\[((?:\\s*\"(?:\\\\.|[^\"\\\\])*\"\\s*,?)*)\\s*]").find(body)?.groupValues?.get(1)
+        ?.let { list ->
+            Regex("\"((?:\\\\.|[^\"\\\\])*)\"").findAll(list)
+                .map { it.groupValues[1].replace("\\\"", "\"").replace("\\\\", "\\") }.toList()
+        }
         .orEmpty()
     return (listOf("${size ?: "?"}, ${blocks ?: "?"} blocks") + warnings).joinToString("; ")
 }
