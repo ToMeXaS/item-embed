@@ -87,3 +87,48 @@ describe('PUT /api/packs/:id/scenes/:name', () => {
     expect(big.json()).toMatchObject({ code: 'SCENE_TOO_LARGE' });
   });
 });
+
+import { gunzipSync } from 'node:zlib';
+import type { SceneMeshJson } from '@mcr/core/wire';
+
+describe('GET /api/scenes and /api/scenes/:name/mesh', () => {
+  it('lists a pack\'s scenes; other packs have none', async () => {
+    const { app, put } = setupScenes();
+    await put('spawn', floor);
+    expect((await app.inject('/api/scenes?pack=srv')).json()).toEqual({ pack: 'srv', scenes: [{ name: 'spawn', size: [2, 1, 1], blocks: 2 }] });
+    expect((await app.inject('/api/scenes')).json()).toEqual({ pack: 'vanilla', scenes: [] });
+  });
+
+  it('serves the mesh with an ETag (304 when unchanged) that moves when the pack changes', async () => {
+    const { app, put } = setupScenes();
+    await put('spawn', floor);
+    const res = await app.inject('/api/scenes/spawn/mesh?pack=srv');
+    expect(res.statusCode).toBe(200);
+    const mesh = res.json<SceneMeshJson>();
+    expect(mesh.groups.opaque.quads).toBe(6); // one stone; the ghost is not drawn
+    expect(Buffer.from(mesh.groups.opaque.position, 'base64').length).toBe(6 * 4 * 3 * 4);
+    expect(mesh.warnings).toEqual(['unknown block minecraft:ghost: not drawn']);
+    const etag = res.headers.etag as string;
+    expect((await app.inject({ url: '/api/scenes/spawn/mesh?pack=srv', headers: { 'if-none-match': etag } })).statusCode).toBe(304);
+    // a pack upload moves the pack hash, and with it the ETag
+    const { zipSync } = await import('fflate');
+    const zip = zipSync({ 'pack.mcmeta': enc.encode('{"pack":{"pack_format":60,"description":"x"}}'), 'assets/x/items/a.json': json({ model: { type: 'minecraft:model', model: 'minecraft:block/stone' } }) });
+    await app.inject({ method: 'PUT', url: '/api/packs/srv', payload: Buffer.from(zip), headers: { 'content-type': 'application/zip', authorization: `Bearer ${TOKEN}` } });
+    expect((await app.inject('/api/scenes/spawn/mesh?pack=srv')).headers.etag).not.toBe(etag);
+  });
+
+  it('compresses the mesh when the client accepts gzip', async () => {
+    const { app, put } = setupScenes();
+    await put('spawn', floor);
+    const res = await app.inject({ url: '/api/scenes/spawn/mesh?pack=srv', headers: { 'accept-encoding': 'gzip' } });
+    expect(res.headers['content-encoding']).toBe('gzip');
+    expect(JSON.parse(gunzipSync(res.rawPayload).toString()).groups.opaque.quads).toBe(6);
+  });
+
+  it('404s an unknown scene with UNKNOWN_SCENE', async () => {
+    const { app } = setupScenes();
+    const res = await app.inject('/api/scenes/nope/mesh?pack=srv');
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toMatchObject({ code: 'UNKNOWN_SCENE' });
+  });
+});

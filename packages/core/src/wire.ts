@@ -40,3 +40,23 @@ export interface PlayerMeshJson {
   warnings: Warning[];
   skin: { source: 'default' | 'mojang' | 'url'; model: 'classic' | 'slim' };
 }
+
+/** One draw group of a scene: base64 little-endian typed arrays, 4 vertices per quad (TL, TR, BR, BL). */
+export interface SceneBuffersJson {
+  quads: number;
+  /** Float32 ×3 per vertex, in blocks, relative to the origin block's centre (the item's centre). */
+  position: string;
+  /** Float32 ×2 per vertex, atlas UV. */
+  uv: string;
+  /** Uint8 ×3 per vertex, sRGB colour = tint × face shade. */
+  color: string;
+}
+
+/** JSON body of GET /api/scenes/:name/mesh. */
+export interface SceneMeshJson {
+  size: Vec3;
+  origin: Vec3;
+  atlas: { png: string; width: number; height: number };
+  groups: { opaque: SceneBuffersJson; translucent: SceneBuffersJson };
+  warnings: string[];
+}

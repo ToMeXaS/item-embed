@@ -4,6 +4,7 @@ import { loadConfig } from './config';
 import { PackRegistry } from './registry';
 import { buildApp } from './app';
 import { SkinResolver } from './skins';
+import { SceneStore } from './scene-store';
 import { rendererVersion } from './version';
 import { packFromUpload, UploadStore } from './upload-store';
 import { LayeredPack, parseManifest } from '@mcr/core';
@@ -54,7 +55,8 @@ const version = rendererVersion(
   [fileURLToPath(new URL('../../core/src', import.meta.url)), fileURLToPath(new URL('.', import.meta.url))],
   process.env.RENDERER_VERSION,
 );
-const uploads = uploadTokens.size ? { store, tokens: uploadTokens } : undefined;
-const app = buildApp({ registry, skins, uploads, rendererVersion: version, viewerDir: existsSync(config.viewerDir) ? config.viewerDir : undefined });
+const scenes = new SceneStore(config.dataDir);
+const uploads = uploadTokens.size ? { store, tokens: uploadTokens, scenes } : undefined;
+const app = buildApp({ registry, skins, uploads, scenes, rendererVersion: version, viewerDir: existsSync(config.viewerDir) ? config.viewerDir : undefined });
 await app.listen({ port: config.port, host: '0.0.0.0' });
 console.log(`renderer ${version}; packs: ${registry.ids().join(', ')}`);

@@ -1,5 +1,5 @@
-import type { ItemMesh, PlayerMesh } from '@mcr/core';
-import type { ItemMeshJson, PlayerMeshJson } from '@mcr/core/wire';
+import type { ItemMesh, PlayerMesh, SceneBuffers, SceneMesh } from '@mcr/core';
+import type { ItemMeshJson, PlayerMeshJson, SceneBuffersJson, SceneMeshJson } from '@mcr/core/wire';
 import type { SkinResult } from './skins';
 
 export function toWire(mesh: ItemMesh): ItemMeshJson {
@@ -11,6 +11,19 @@ export function toWire(mesh: ItemMesh): ItemMeshJson {
 }
 
 const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64');
+
+const typed = (a: Float32Array | Uint8Array) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64');
+const buffersWire = (b: SceneBuffers): SceneBuffersJson => ({ quads: b.quads, position: typed(b.position), uv: typed(b.uv), color: typed(b.color) });
+
+export function toSceneWire(mesh: SceneMesh): SceneMeshJson {
+  return {
+    size: mesh.size,
+    origin: mesh.origin,
+    atlas: { ...mesh.atlas, png: b64(mesh.atlas.png) },
+    groups: { opaque: buffersWire(mesh.opaque), translucent: buffersWire(mesh.translucent) },
+    warnings: mesh.warnings,
+  };
+}
 
 export function toPlayerWire(mesh: PlayerMesh, skin: SkinResult): PlayerMeshJson {
   return {

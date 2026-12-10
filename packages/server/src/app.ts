@@ -1,14 +1,16 @@
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import fastifyStatic from '@fastify/static';
+import compress from '@fastify/compress';
 import { LRUCache } from 'lru-cache';
 import { createHash } from 'node:crypto';
 import {
+  buildSceneMesh, parseSchematic, SceneTooComplexError,
   canonicalKey, DISPLAY_CONTEXTS, encodePng, evaluateItem, itemIcon, listItems, resolveManifestItem, type Components, type PlacedItem, supportsForm3d, type ItemForm, parseComponents, PLAYER_SLOTS, RenderError, renderItem, renderPlayer, withNs,
   type DisplayContext, type ErrorCode, type Pack, type PlayerSlot, type SlotItem,
 } from '@mcr/core';
 import type { PackRegistry } from './registry';
 import { BadSkinError, type SkinResolver } from './skins';
-import { toPlayerWire, toWire } from './wire';
+import { toPlayerWire, toSceneWire, toWire } from './wire';
 import { registerUploadRoutes, type UploadOptions } from './uploads';
 import type { SceneStore } from './scene-store';
 
@@ -203,6 +205,44 @@ export function buildApp({
     const manifest = registry.ids().includes(pack.id) ? registry.manifest(pack.id) : undefined;
     return { pack: pack.id, ...listItems(pack, manifest) };
   });
+
+  if (scenes) {
+    // scene meshes are large: few kept, bounded by size
+    const sceneCache = new LRUCache<string, { etag: string; body: string }>({ max: 16, maxSize: 512 * 1024 * 1024, sizeCalculation: (e) => e.body.length + 1 });
+    app.register(compress, { global: false, threshold: 0 }); // threshold 0: even the tests' tiny meshes are compressed
+
+    // registered after the compress plugin (in its own scope) so its onRoute hook sees the route's `compress` option
+    app.register(async (scope) => {
+      scope.get('/api/scenes', async (req, reply) => {
+        const { pack } = resolvePack(req.query as Record<string, unknown>);
+        reply.header('cache-control', 'no-store');
+        return { pack: pack.id, scenes: scenes.list(pack.id).map(({ name, size, blocks }) => ({ name, size, blocks })) };
+      });
+
+      scope.get('/api/scenes/:name/mesh', { compress: {} }, async (req, reply) => {
+        const { name } = req.params as { name: string };
+        const { pack } = resolvePack(req.query as Record<string, unknown>);
+        const info = scenes.info(pack.id, name);
+        if (!info) return reply.status(404).send({ code: 'UNKNOWN_SCENE', message: `pack "${pack.id}" has no scene "${name}"` });
+        const key = canonicalKey({ renderer: rendererVersion, scene: name, file: info.hash, pack: pack.id, hash: pack.hash });
+        let entry = sceneCache.get(key);
+        if (!entry) {
+          let body: string;
+          try {
+            body = JSON.stringify(toSceneWire(buildSceneMesh(pack, parseSchematic(scenes.read(pack.id, name)!))));
+          } catch (e) {
+            if (e instanceof SceneTooComplexError) return reply.status(422).send({ code: 'SCENE_TOO_COMPLEX', message: e.message });
+            throw e;
+          }
+          entry = { body, etag: `"${createHash('sha1').update(key).digest('hex').slice(0, 16)}"` };
+          sceneCache.set(key, entry);
+        }
+        reply.header('etag', entry.etag).header('cache-control', REVALIDATE);
+        if (req.headers['if-none-match'] === entry.etag) return reply.status(304).send();
+        return reply.type('application/json').send(entry.body);
+      });
+    });
+  }
 
   // in its own scope: the zip/multipart body parsers apply to the upload routes only
   if (uploads) app.register(async (scope) => registerUploadRoutes(scope, registry, uploads));
