@@ -81,6 +81,15 @@ describe('buildSceneMesh', () => {
     expect(unknownBlockWarnings(pack, s)).toEqual(['unknown block minecraft:ghost: not drawn']);
   });
 
+  it('lists at most 20 unknown blocks, then counts the rest', () => {
+    const names = Array.from({ length: 25 }, (_, i) => `ghost${String(i).padStart(2, '0')}`);
+    const w = unknownBlockWarnings(pack, schem([25, 1, 1], names, names.map((_, i) => i)));
+    expect(w).toHaveLength(21);
+    expect(w[0]).toBe('unknown block minecraft:ghost00: not drawn');
+    expect(w[19]).toBe('unknown block minecraft:ghost19: not drawn');
+    expect(w[20]).toBe('and 5 more unknown blocks');
+  });
+
   it('bakes the game\'s face shade into vertex colours; shade:false stays full bright', () => {
     const m = buildSceneMesh(pack, schem([1, 1, 1], ['stone'], [0]));
     const shades = new Set<number>();

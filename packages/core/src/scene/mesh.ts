@@ -70,14 +70,19 @@ class Buffers {
   }
 }
 
-/** Blocks in the schematic (not air) that the pack has no blockstate for: one warning each. */
+const MAX_UNKNOWN_WARNINGS = 20;
+
+/** Blocks in the schematic (not air) that the pack has no blockstate for: one warning each, the first 20 only. */
 export function unknownBlockWarnings(pack: Pack, schem: Schematic): string[] {
   const names = new Set<string>();
   for (const i of new Set(schem.blocks)) {
     const s = schem.palette[i];
     if (!AIR_BLOCKS.has(s.name) && !blockStateModels(pack, s.name, s.props)) names.add(s.name);
   }
-  return [...names].sort().map((n) => `unknown block ${n}: not drawn`);
+  const sorted = [...names].sort();
+  const lines = sorted.slice(0, MAX_UNKNOWN_WARNINGS).map((n) => `unknown block ${n}: not drawn`);
+  if (sorted.length > MAX_UNKNOWN_WARNINGS) lines.push(`and ${sorted.length - MAX_UNKNOWN_WARNINGS} more unknown blocks`);
+  return lines;
 }
 
 /**
