@@ -1,0 +1,51 @@
+import * as THREE from 'three';
+import type { SceneBuffersJson, SceneMeshJson } from '@mcr/core/wire';
+
+function bytesOf(b64: string): Uint8Array {
+  const s = atob(b64);
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+}
+
+/** sRGB byte → linear float, as three.js expects vertex colours. */
+const LINEAR = Array.from({ length: 256 }, (_, v) => new THREE.Color().setRGB(v / 255, 0, 0, THREE.SRGBColorSpace).r);
+
+/** One draw group of a scene as geometry: 4 vertices per quad (TL, TR, BR, BL), two CCW triangles each. */
+export function sceneGeometry(b: SceneBuffersJson): THREE.BufferGeometry {
+  const position = new Float32Array(bytesOf(b.position).buffer);
+  const uv = new Float32Array(bytesOf(b.uv).buffer);
+  const srgb = bytesOf(b.color);
+  const color = new Float32Array(srgb.length);
+  for (let i = 0; i < srgb.length; i++) color[i] = LINEAR[srgb[i]];
+  const index = new Uint32Array(b.quads * 6);
+  for (let q = 0; q < b.quads; q++) {
+    const v = q * 4;
+    index.set([v, v + 3, v + 2, v, v + 2, v + 1], q * 6);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.BufferAttribute(color, 3));
+  g.setIndex(new THREE.BufferAttribute(index, 1));
+  g.computeBoundingSphere();
+  return g;
+}
+
+/**
+ * The scene as unlit meshes: face shading is baked into the vertex colours, so the item's lights must not touch it.
+ * Translucent faces are drawn after the rest without writing depth, like the game's translucent layer.
+ */
+export function buildSceneObject(mesh: SceneMeshJson, atlas: THREE.Texture): THREE.Group {
+  const group = new THREE.Group();
+  for (const translucent of [false, true]) {
+    const buffers = translucent ? mesh.groups.translucent : mesh.groups.opaque;
+    if (buffers.quads === 0) continue;
+    const material = new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true, alphaTest: 0.1, ...(translucent ? { transparent: true, depthWrite: false } : {}) });
+    const m = new THREE.Mesh(sceneGeometry(buffers), material);
+    m.name = translucent ? 'scene-translucent' : 'scene-opaque';
+    m.renderOrder = translucent ? 1 : 0;
+    group.add(m);
+  }
+  return group;
+}
