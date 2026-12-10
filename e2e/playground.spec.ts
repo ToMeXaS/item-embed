@@ -197,12 +197,17 @@ test('boats and doors have a 3D form in the playground', async ({ page }) => {
   }
 });
 
-/** Grey, opaque pixels in the embed's WebGL canvas (stone is grey; the playground's backdrops are CSS, not in it). */
-async function embedGreyPixels(page: Page): Promise<number> {
+/**
+ * Pixel counts in the embed's WebGL canvas. `opaque` = alpha > 200 (something is drawn); `grey` = near-neutral
+ * mid-brightness pixels, i.e. lit stone (the playground's backdrops are CSS, not in the canvas). Throws when the
+ * embed or its canvas is missing, so a missing frame can never look like a zero baseline.
+ */
+async function embedPixels(page: Page): Promise<{ grey: number; opaque: number }> {
   const frame = page.frames().find((f) => f.url().includes('/embed/'));
-  if (!frame) return 0;
+  if (!frame) throw new Error('embed frame not found');
   return frame.evaluate(() => {
-    const src = document.getElementById('view') as HTMLCanvasElement;
+    const src = document.getElementById('view') as HTMLCanvasElement | null;
+    if (!src) throw new Error('#view canvas not found');
     const c = document.createElement('canvas');
     c.width = src.width;
     c.height = src.height;
@@ -210,17 +215,20 @@ async function embedGreyPixels(page: Page): Promise<number> {
     ctx.drawImage(src, 0, 0);
     const d = ctx.getImageData(0, 0, c.width, c.height).data;
     let grey = 0;
+    let opaque = 0;
     for (let i = 0; i < d.length; i += 4) {
       const [r, g, b, a] = [d[i], d[i + 1], d[i + 2], d[i + 3]];
-      if (a > 200 && Math.abs(r - g) < 14 && Math.abs(g - b) < 14 && r > 60 && r < 180) grey++;
+      if (a <= 200) continue;
+      opaque++;
+      if (Math.abs(r - g) < 14 && Math.abs(g - b) < 14 && r > 60 && r < 180) grey++;
     }
-    return grey;
+    return { grey, opaque };
   });
 }
 
 test('an uploaded schematic is drawn behind the item when picked as the scene', async ({ page, request }) => {
   const { schemV3 } = await import('../packages/core/test/scene/nbt-writer');
-  // a 9Ã—9 stone floor directly under the item: the origin is the middle cell of the empty top layer
+  // a 9×9 stone floor directly under the item: the origin is the middle cell of the empty top layer
   const data = Array.from({ length: 9 * 2 * 9 }, (_, i) => (i < 81 ? 1 : 0));
   const schem = schemV3({ size: [9, 2, 9], palette: ['minecraft:air', 'minecraft:stone'], data, offset: [-4, -1, -4] });
   const res = await request.put('/api/packs/uploads/scenes/floor', {
@@ -233,7 +241,15 @@ test('an uploaded schematic is drawn behind the item when picked as the scene', 
   await page.goto('/api?pack=uploads');
   await expect(page.locator('#scene-pick')).toBeVisible();
   await expect(page.locator('#log')).toContainText('mcr:loaded', { timeout: 30_000 });
-  const before = await embedGreyPixels(page);
+  // the baseline must be a rendered frame (mcr:loaded is posted just before the first draw)
+  await expect.poll(async () => (await embedPixels(page)).opaque, { timeout: 30_000 }).toBeGreaterThan(0);
+  const before = await embedPixels(page);
+
   await page.selectOption('#scene-select', 'floor');
-  await expect.poll(() => embedGreyPixels(page), { timeout: 30_000 }).toBeGreaterThan(before + 1000);
+  await expect.poll(async () => (await embedPixels(page)).grey, { timeout: 30_000 }).toBeGreaterThan(before.grey + 1000);
+
+  // negative control: removing the scene takes the grey back down
+  await page.selectOption('#scene-select', '');
+  await expect.poll(async () => (await embedPixels(page)).grey, { timeout: 30_000 }).toBeLessThan(before.grey + 500);
+  await expect(page.locator('#log')).not.toContainText('"code":"SCENE"');
 });
