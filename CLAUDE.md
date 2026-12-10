@@ -23,8 +23,8 @@ Paper plugin that keeps the API in sync with a server's Nexo items. Read `README
   - `src/embed`: the iframe embed;
   - `src/api`: the playground at `/api`, with its Minecraft-inventory item grid;
   - `src/scene`: shared rendering and camera controls.
-- **`plugins/itemembed`**: Kotlin Paper plugin (Gradle wrapper, JVM 25). It compiles against the Paper 26.4 API;
-  `api-version` stays 26.3, so the same jar runs on 26.3 and 26.4 servers.
+- **`plugins/itemembed`**: Kotlin Paper plugin (Gradle wrapper, JVM 25). It compiles against the Paper 26.3 API
+  (`api-version` 26.3, which also loads on 26.4 servers); the test server stays on 26.3 until FAWE supports 26.4.
   - It reads Nexo items and uploads the pack plus an item manifest (ids, names, base item, components, furniture
     `placed` forms) after every Nexo pack generation.
   - It also serves icon PNGs to other plugins.

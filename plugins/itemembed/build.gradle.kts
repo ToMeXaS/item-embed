@@ -12,8 +12,8 @@ repositories {
 }
 
 dependencies {
-    // Paper 26.4 has only alpha builds so far; plugin.yml's api-version stays 26.3 (a minimum), so the jar loads on both
-    compileOnly("io.papermc.paper:paper-api:26.4.build.58-alpha")
+    // 26.3 stable: the test server stays on 26.3 until FAWE/WorldGuard support 26.4 (api-version 26.3 also loads on 26.4)
+    compileOnly("io.papermc.paper:paper-api:26.3.build.221-stable")
     compileOnly("com.nexomc:nexo:1.30.2") { isTransitive = false }
     // Nexo bundles creative (its pack model) unrelocated; NexoPack hands out its types
     compileOnly("team.unnamed:creative-api:1.15.3")
@@ -40,11 +40,11 @@ tasks.jar {
     archiveFileName.set("ItemEmbed-${project.version}.jar")
 }
 
-/** Copies the built plugin into the local Paper 26.4 test server. */
+/** Copies the built plugin into the local Paper 26.3 test server. */
 val deploy by tasks.registering(Copy::class) {
     dependsOn(tasks.jar)
     // the server folder holds files it keeps locked (e.g. LuckPerms' database) while running
     doNotTrackState("copies into a live server folder")
     from(tasks.jar.flatMap { it.archiveFile })
-    into(providers.gradleProperty("serverPlugins").orElse("C:/Users/TomasPC/Documents/MinecraftServers/Paper 26.4/plugins"))
+    into(providers.gradleProperty("serverPlugins").orElse("C:/Users/TomasPC/Documents/MinecraftServers/Paper 26.3/plugins"))
 }
