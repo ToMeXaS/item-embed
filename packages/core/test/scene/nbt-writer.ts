@@ -90,3 +90,50 @@ export function varints(values: number[]): Uint8Array {
   }
   return Uint8Array.from(out);
 }
+
+export interface SchemSpec {
+  size: [number, number, number];
+  /** Block-state strings; the index is the palette id. */
+  palette: string[];
+  /** Palette id per cell, index x + z*W + y*W*L. */
+  data: number[];
+  /** WorldEdit's offset: the minimum corner minus the copy origin (so the origin is at -offset). */
+  offset?: [number, number, number];
+  blockEntities?: { pos: [number, number, number]; id: string; data?: Record<string, Tag> }[];
+}
+
+const paletteTag = (palette: string[]) => compound(Object.fromEntries(palette.map((name, i) => [name, int(i)])));
+
+/** A Sponge v3 schematic laid out the way WorldEdit 7.3 and FAWE write it. */
+export function schemV3(s: SchemSpec): Uint8Array {
+  const [w, h, l] = s.size;
+  return writeNbt({
+    Schematic: compound({
+      Version: int(3), DataVersion: int(4671),
+      Width: short(w), Height: short(h), Length: short(l),
+      Offset: ints(s.offset ?? [0, 0, 0]),
+      Metadata: compound({ WorldEdit: compound({ Version: str('7.3.0') }) }),
+      Blocks: compound({
+        Palette: paletteTag(s.palette),
+        Data: bytes(varints(s.data)),
+        BlockEntities: list(10, (s.blockEntities ?? []).map((e) => compound({ Pos: ints(e.pos), Id: str(e.id), Data: compound(e.data ?? {}) }))),
+      }),
+    }),
+  });
+}
+
+/** A Sponge v2 schematic laid out the way WorldEdit 7.2 writes it (root named "Schematic"). */
+export function schemV2(s: SchemSpec): Uint8Array {
+  const [w, h, l] = s.size;
+  const [ox, oy, oz] = s.offset ?? [0, 0, 0];
+  return writeNbt({
+    Version: int(2), DataVersion: int(3465),
+    Width: short(w), Height: short(h), Length: short(l),
+    Offset: ints([100, 64, 100]), // the world position of the minimum corner: not used
+    Metadata: compound({ WEOffsetX: int(ox), WEOffsetY: int(oy), WEOffsetZ: int(oz) }),
+    PaletteMax: int(s.palette.length),
+    Palette: paletteTag(s.palette),
+    BlockData: bytes(varints(s.data)),
+    BlockEntities: list(10, (s.blockEntities ?? []).map((e) => compound({ Pos: ints(e.pos), Id: str(e.id), ...(e.data ?? {}) }))),
+  }, { name: 'Schematic' });
+}
