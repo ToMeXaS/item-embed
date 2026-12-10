@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { existsSync, readFileSync } from 'node:fs';
 
 const MC_VERSION = JSON.parse(readFileSync('minecraft-version.json', 'utf8')).minecraft as string;
@@ -195,4 +195,45 @@ test('boats and doors have a 3D form in the playground', async ({ page }) => {
     await expect.poll(async () => ((await page.locator('#log').textContent()) ?? '').split(loaded).length - 1, { timeout: 30_000 }).toBeGreaterThan(loadsBefore);
     await expect(page.locator('#log')).not.toContainText('NO_3D_FORM');
   }
+});
+
+/** Grey, opaque pixels in the embed's WebGL canvas (stone is grey; the playground's backdrops are CSS, not in it). */
+async function embedGreyPixels(page: Page): Promise<number> {
+  const frame = page.frames().find((f) => f.url().includes('/embed/'));
+  if (!frame) return 0;
+  return frame.evaluate(() => {
+    const src = document.getElementById('view') as HTMLCanvasElement;
+    const c = document.createElement('canvas');
+    c.width = src.width;
+    c.height = src.height;
+    const ctx = c.getContext('2d')!;
+    ctx.drawImage(src, 0, 0);
+    const d = ctx.getImageData(0, 0, c.width, c.height).data;
+    let grey = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const [r, g, b, a] = [d[i], d[i + 1], d[i + 2], d[i + 3]];
+      if (a > 200 && Math.abs(r - g) < 14 && Math.abs(g - b) < 14 && r > 60 && r < 180) grey++;
+    }
+    return grey;
+  });
+}
+
+test('an uploaded schematic is drawn behind the item when picked as the scene', async ({ page, request }) => {
+  const { schemV3 } = await import('../packages/core/test/scene/nbt-writer');
+  // a 9×9 stone floor directly under the item: the origin is the middle cell of the empty top layer
+  const data = Array.from({ length: 9 * 2 * 9 }, (_, i) => (i < 81 ? 1 : 0));
+  const schem = schemV3({ size: [9, 2, 9], palette: ['minecraft:air', 'minecraft:stone'], data, offset: [-4, -1, -4] });
+  const res = await request.put('/api/packs/uploads/scenes/floor', {
+    data: Buffer.from(schem),
+    headers: { authorization: 'Bearer e2e-upload-token', 'content-type': 'application/octet-stream' },
+  });
+  expect(res.status()).toBe(200);
+  expect(await res.json()).toMatchObject({ name: 'floor', size: [9, 2, 9], blocks: 81, warnings: [] });
+
+  await page.goto('/api?pack=uploads');
+  await expect(page.locator('#scene-pick')).toBeVisible();
+  await expect(page.locator('#log')).toContainText('mcr:loaded', { timeout: 30_000 });
+  const before = await embedGreyPixels(page);
+  await page.selectOption('#scene-select', 'floor');
+  await expect.poll(() => embedGreyPixels(page), { timeout: 30_000 }).toBeGreaterThan(before + 1000);
 });
