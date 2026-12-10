@@ -1,6 +1,6 @@
 # ItemEmbed
 
-Embeddable 3D viewer and API for Minecraft 26.3 items (the version is set in `minecraft-version.json`).
+Embeddable 3D viewer and API for Minecraft 26.4 items (the version is set in `minecraft-version.json`).
 
 ```html
 <iframe src="https://YOUR-HOST/embed/?item=diamond_sword" width="320" height="320" style="border:0"></iframe>

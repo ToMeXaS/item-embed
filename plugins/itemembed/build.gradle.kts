@@ -12,7 +12,8 @@ repositories {
 }
 
 dependencies {
-    compileOnly("io.papermc.paper:paper-api:26.3.build.221-stable")
+    // Paper 26.4 has only alpha builds so far; plugin.yml's api-version stays 26.3 (a minimum), so the jar loads on both
+    compileOnly("io.papermc.paper:paper-api:26.4.build.58-alpha")
     compileOnly("com.nexomc:nexo:1.30.2") { isTransitive = false }
     // Nexo bundles creative (its pack model) unrelocated; NexoPack hands out its types
     compileOnly("team.unnamed:creative-api:1.15.3")
@@ -39,7 +40,7 @@ tasks.jar {
     archiveFileName.set("ItemEmbed-${project.version}.jar")
 }
 
-/** Copies the built plugin into the local Paper 26.3 test server. */
+/** Copies the built plugin into the local Paper test server (still 26.3 on the original dev machine). */
 val deploy by tasks.registering(Copy::class) {
     dependsOn(tasks.jar)
     // the server folder holds files it keeps locked (e.g. LuckPerms' database) while running
