@@ -10,6 +10,7 @@ import type { PackRegistry } from './registry';
 import { BadSkinError, type SkinResolver } from './skins';
 import { toPlayerWire, toWire } from './wire';
 import { registerUploadRoutes, type UploadOptions } from './uploads';
+import type { SceneStore } from './scene-store';
 
 export interface AppOptions {
   registry: PackRegistry;
@@ -21,6 +22,8 @@ export interface AppOptions {
   rendererVersion?: string;
   /** Enables PUT /api/packs/:id and /api/packs/:id/manifest for uploadable packs. */
   uploads?: UploadOptions;
+  /** Enables GET /api/scenes and /api/scenes/:name/mesh. */
+  scenes?: SceneStore;
 }
 
 const STATUS: Record<ErrorCode, number> = {
@@ -48,7 +51,7 @@ function first(v: unknown): string | undefined {
 }
 
 export function buildApp({
-  registry, viewerDir, cacheSize = 500, skins, rendererVersion = '', uploads,
+  registry, viewerDir, cacheSize = 500, skins, rendererVersion = '', uploads, scenes,
 }: AppOptions): FastifyInstance {
   const app = Fastify({
     logger: process.env.NODE_ENV !== 'test' && !process.env.VITEST,

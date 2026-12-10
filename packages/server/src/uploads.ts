@@ -1,7 +1,8 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import multipart from '@fastify/multipart';
-import { LayeredPack, listItems, parseManifest, RenderError, type ItemManifest, type Pack } from '@mcr/core';
+import { LayeredPack, listItems, parseManifest, parseSchematic, RenderError, SchemError, solidBlockCount, unknownBlockWarnings, type ItemManifest, type Pack } from '@mcr/core';
+import { SCENE_NAME, type SceneStore } from './scene-store';
 import { PackLimitError } from '@mcr/core/node';
 import type { PackRegistry } from './registry';
 import { packFromUpload, type UploadStore } from './upload-store';
@@ -12,6 +13,10 @@ export interface UploadOptions {
   tokens: ReadonlyMap<string, string | undefined>;
   /** Largest accepted pack zip (default 250 MiB, Minecraft's own server-pack limit). */
   maxPackBytes?: number;
+  /** Enables PUT /api/packs/:id/scenes/:name (schematic backdrops for the playground). */
+  scenes?: SceneStore;
+  /** Largest accepted .schem file (default 20 MiB). */
+  maxSceneBytes?: number;
   now?: () => number;
 }
 
@@ -150,4 +155,30 @@ export async function registerUploadRoutes(app: FastifyInstance, registry: PackR
       return fail(reply, e);
     }
   });
+
+  const scenes = opts.scenes;
+  if (scenes) {
+    const maxSceneBytes = opts.maxSceneBytes ?? 20 * 1024 * 1024;
+    app.put('/api/packs/:id/scenes/:name', async (req, reply) => {
+      try {
+        const id = authorize(req);
+        const { name } = req.params as { name: string };
+        if (!SCENE_NAME.test(name)) throw new UploadError(400, 'BAD_SCENE', 'scene names are lowercase letters, digits, "-" or "_" (at most 64)');
+        if (!Buffer.isBuffer(req.body)) throw new UploadError(400, 'BAD_SCENE', 'send the .schem file as application/octet-stream');
+        const bytes = new Uint8Array(req.body);
+        if (bytes.length > maxSceneBytes) throw new UploadError(413, 'SCENE_TOO_LARGE', `the file is larger than ${maxSceneBytes} bytes`);
+        let schem;
+        try {
+          schem = parseSchematic(bytes);
+        } catch (e) {
+          if (e instanceof SchemError) throw new UploadError(e.code === 'SCENE_TOO_LARGE' ? 413 : 400, e.code, e.message);
+          throw e;
+        }
+        const info = scenes.save(id, name, bytes, { size: schem.size, blocks: solidBlockCount(schem) });
+        return { name, size: info.size, blocks: info.blocks, warnings: unknownBlockWarnings(registry.get(id), schem) };
+      } catch (e) {
+        return fail(reply, e);
+      }
+    });
+  }
 }
