@@ -16,6 +16,8 @@ export type PackSource = { mode: 'registered'; id: string };
 export type Backdrop = 'transparent' | 'sky' | 'dark' | 'light';
 
 export interface PlaygroundState {
+  /** The schematic drawn behind the preview (playground only: sent to the embed as mcr:scene, never in links). */
+  scene: string | null;
   view: 'item' | 'player';
   pack: PackSource;
   item: Target;
@@ -34,6 +36,7 @@ const emptyTarget = (item = ''): Target => ({ item, options: { ...DEFAULT_OPTION
 
 export function initialState(): PlaygroundState {
   return {
+    scene: null,
     view: 'item',
     pack: { mode: 'registered', id: 'vanilla' },
     item: emptyTarget('diamond_sword'),
