@@ -40,6 +40,28 @@ describe('buildSceneMesh', () => {
     expect(Math.min(...m.opaque.position.filter((_, i) => i % 3 === 0))).toBeCloseTo(0.5);
   });
 
+  it('subtracts a non-zero origin on every axis', () => {
+    const blocks = new Array(18).fill(0);
+    blocks[16] = 1; // cell (1,1,2): x + z*3 + y*9
+    const range = (m: ReturnType<typeof buildSceneMesh>, a: number) => {
+      const v = [...m.opaque.position].filter((_, i) => i % 3 === a);
+      return [Math.min(...v), Math.max(...v)];
+    };
+    const atOrigin = buildSceneMesh(pack, schem([3, 2, 3], ['air', 'stone'], blocks, [1, 1, 2]));
+    for (const a of [0, 1, 2]) {
+      const [lo, hi] = range(atOrigin, a);
+      expect(lo).toBeCloseTo(-0.5);
+      expect(hi).toBeCloseTo(0.5);
+    }
+    blocks[0] = 1; // cell (0,0,0) is one block back on x and y, two on z
+    const both = buildSceneMesh(pack, schem([3, 2, 3], ['air', 'stone'], blocks, [1, 1, 2]));
+    expect(range(both, 0)[0]).toBeCloseTo(-1.5);
+    expect(range(both, 1)[0]).toBeCloseTo(-1.5);
+    expect(range(both, 2)[0]).toBeCloseTo(-2.5);
+    // the far block still spans [-0.5, 0.5]; the near one's extent is [-1.5,-0.5] x [-1.5,-0.5] x [-2.5,-1.5]
+    expect(range(both, 0)[1]).toBeCloseTo(0.5);
+  });
+
   it('culls faces between opaque neighbours: 2 stones → 10 quads, a 3×3×3 cube → 54', () => {
     expect(total(buildSceneMesh(pack, schem([2, 1, 1], ['stone'], [0, 0])))).toBe(10);
     expect(total(buildSceneMesh(pack, schem([3, 3, 3], ['stone'], new Array(27).fill(0))))).toBe(54);
