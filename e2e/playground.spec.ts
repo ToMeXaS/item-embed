@@ -218,8 +218,11 @@ async function embedPixels(page: Page): Promise<{ grey: number; opaque: number }
     let opaque = 0;
     for (let i = 0; i < d.length; i += 4) {
       const [r, g, b, a] = [d[i], d[i + 1], d[i + 2], d[i + 3]];
-      if (a <= 200) continue;
+      if (a <= 200) continue; // alpha > 200: a drawn pixel, not the transparent clear colour
       opaque++;
+      // Lit vanilla stone (~#7d7d7d, scaled by the game's 0.5-1.0 face shade) lands in r 60-180 with near-equal
+      // channels (diff < 14). The poll margins (+1000 / +500) are well above the item's own grey pixels and well
+      // below the 9x9 floor's.
       if (Math.abs(r - g) < 14 && Math.abs(g - b) < 14 && r > 60 && r < 180) grey++;
     }
     return { grey, opaque };
@@ -228,7 +231,7 @@ async function embedPixels(page: Page): Promise<{ grey: number; opaque: number }
 
 test('an uploaded schematic is drawn behind the item when picked as the scene', async ({ page, request }) => {
   const { schemV3 } = await import('../packages/core/test/scene/nbt-writer');
-  // a 9×9 stone floor directly under the item: the origin is the middle cell of the empty top layer
+  // a 9x9 stone floor directly under the item: the origin is the middle cell of the empty top layer
   const data = Array.from({ length: 9 * 2 * 9 }, (_, i) => (i < 81 ? 1 : 0));
   const schem = schemV3({ size: [9, 2, 9], palette: ['minecraft:air', 'minecraft:stone'], data, offset: [-4, -1, -4] });
   const res = await request.put('/api/packs/uploads/scenes/floor', {
