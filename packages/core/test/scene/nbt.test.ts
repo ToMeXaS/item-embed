@@ -39,6 +39,20 @@ describe('readNbt', () => {
     expect(() => readNbt(writeNbt({ d: deep }, { gzip: false }))).toThrow(/deeper/);
   });
 
+  it('refuses gzip data that inflates past the size cap', () => {
+    // 10 KB of zeros compresses to a few dozen bytes
+    const file = writeNbt({ a: bytes(new Uint8Array(10_000)) });
+    expect(file.length).toBeLessThan(1024);
+    expect(() => readNbt(file, { maxInflated: 1024 })).toThrow(/inflates past/);
+    expect(readNbt(file).value.a).toHaveLength(10_000);
+  });
+
+  it('refuses garbage that starts with the gzip magic', () => {
+    const raw = Uint8Array.from([0x1f, 0x8b, 1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(() => readNbt(raw)).toThrow(NbtError);
+    expect(() => readNbt(raw)).toThrow(/bad gzip/);
+  });
+
   it('refuses array lengths past the end without allocating them', () => {
     // a byte array claiming 2^31-1 bytes
     const raw = Uint8Array.from([10, 0, 0, 7, 0, 1, 97, 0x7f, 0xff, 0xff, 0xff]);

@@ -1,4 +1,4 @@
-import { gunzipSync } from 'fflate';
+import { Gunzip } from 'fflate';
 
 /** A decoded NBT value. Byte, short, int, float and double are numbers; long is a bigint. */
 export type NbtValue = number | bigint | string | Uint8Array | Int32Array | BigInt64Array | NbtValue[] | NbtCompound;
@@ -9,7 +9,35 @@ export class NbtError extends Error {}
 /** Deeper nesting than this is refused (the game's own NBT depth limit). */
 export const NBT_MAX_DEPTH = 512;
 
+/** Largest decompressed size accepted from gzip input (guards against gzip bombs). */
+export const NBT_MAX_INFLATED = 128 * 1024 * 1024;
+
 const decoder = new TextDecoder();
+
+/**
+ * Decompresses gzip data as a stream, refusing as soon as the output passes `max` bytes.
+ * Streaming avoids trusting the gzip ISIZE trailer, which can claim a huge size.
+ */
+function gunzipCapped(bytes: Uint8Array, max: number): Uint8Array {
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  const gz = new Gunzip((chunk) => {
+    total += chunk.length;
+    if (total > max) throw new NbtError(`NBT data inflates past ${max} bytes`);
+    chunks.push(chunk);
+  });
+  try {
+    gz.push(bytes, true);
+  } catch (e) {
+    if (e instanceof NbtError) throw e;
+    throw new NbtError(`bad gzip data: ${(e as Error).message}`);
+  }
+  if (chunks.length === 1) return chunks[0];
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) { out.set(c, at); at += c.length; }
+  return out;
+}
 
 class Reader {
   private pos = 0;
@@ -94,15 +122,17 @@ class Reader {
   }
 }
 
-/** Reads a binary NBT file (gzip-compressed or raw): the root compound's name and content. */
-export function readNbt(bytes: Uint8Array): { name: string; value: NbtCompound } {
+/**
+ * Reads a binary NBT file (gzip-compressed or raw): the root compound's name and content.
+ * Gzip input that inflates past `opts.maxInflated` bytes is refused.
+ */
+export function readNbt(
+  bytes: Uint8Array,
+  opts: { maxInflated?: number } = {},
+): { name: string; value: NbtCompound } {
   let data = bytes;
   if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
-    try {
-      data = gunzipSync(bytes);
-    } catch (e) {
-      throw new NbtError(`bad gzip data: ${(e as Error).message}`);
-    }
+    data = gunzipCapped(bytes, opts.maxInflated ?? NBT_MAX_INFLATED);
   }
   const r = new Reader(data);
   const type = r.u8();
