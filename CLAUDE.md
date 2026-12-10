@@ -12,10 +12,12 @@ Paper plugin that keeps the API in sync with a server's Nexo items. Read `README
     - `entity-models.json`: entity geometry;
     - `block-data.json`: block items, default states and painting sizes;
     - `creative-order.ts`.
+  - `src/scene/`: `.schem` (Sponge v2/v3, binary NBT) → culled scene mesh for playground backdrops.
 - **`packages/server`** (`@mcr/server`): Fastify API (`src/app.ts`).
   - Packs come from `packs/packs.json`. Only `"upload"` packs are allowed, fed by the plugin through
     `PUT /api/packs/<id>`.
   - Uploads are stored in `DATA_DIR` (default `.data/`).
+  - Scenes (uploaded `.schem` files) are stored in `DATA_DIR/scenes/<pack>/`.
   - Secrets come from the repo's `.env` (gitignored), loaded at start-up.
 - **`packages/viewer`** (`@mcr/viewer`): three.js. It has three parts:
   - `src/embed`: the iframe embed;
@@ -25,6 +27,7 @@ Paper plugin that keeps the API in sync with a server's Nexo items. Read `README
   - It reads Nexo items and uploads the pack plus an item manifest (ids, names, base item, components, furniture
     `placed` forms) after every Nexo pack generation.
   - It also serves icon PNGs to other plugins.
+  - `/itemembed scene upload <name>` uploads `<name>.schem` from the FAWE/WorldEdit schematics folders.
   - `src/.../core/` is pure and unit-tested; the rest is Bukkit glue.
 - **`scripts/`**: Node and Java scripts that download the client (`fetch-vanilla`) and extract data by running the
   game's own code: `creative-order`, `entity-models`, `block-data`. Re-run them after a Minecraft version bump.

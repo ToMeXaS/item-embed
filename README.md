@@ -75,6 +75,21 @@ items real ids and names: `item=nexo:forest_hat` works in embeds and the item li
 - Raw mesh: `GET /api/player/mesh` with the same params.
 - Not yet: poses, capes, animal armour (see Known limitations).
 
+## Scenes (schematic backdrops in the playground)
+
+Save a build with WorldEdit or FAWE (`//schem save spawn`), then run `/itemembed scene upload spawn` on the server.
+The playground's **Scene** dropdown lists the pack's scenes; the chosen one is drawn around the previewed item at
+real block scale, with the schematic's origin (where you stood for `//copy`) on the item. Scenes are a preview
+feature: embed links never include them.
+
+- `PUT /api/packs/<id>/scenes/<name>` — the `.schem` file (`application/octet-stream`), with the pack's upload
+  token. At most 20 MiB and 256 blocks per side.
+- `GET /api/scenes?pack=<id>` — `{ pack, scenes: [{ name, size, blocks }] }`.
+- `GET /api/scenes/<name>/mesh?pack=<id>` — the scene mesh (gzip/br, ETag).
+
+Not drawn yet: water and lava, grass and leaf tint, chests, beds, signs, banners, heads and other block entities,
+and mobs or other entities.
+
 ## Caching
 
 Mesh responses carry an ETag that includes the renderer version (a hash of the core/server source, logged at
