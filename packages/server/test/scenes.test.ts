@@ -28,12 +28,12 @@ function blockPack(): MemoryPack {
 }
 const floor = schemV3({ size: [2, 1, 1], palette: ['minecraft:air', 'minecraft:stone', 'minecraft:ghost'], data: [1, 2] });
 
-export function setupScenes(maxSceneBytes?: number, maxPackBytes?: number) {
+export function setupScenes(maxSceneBytes?: number, maxPackBytes?: number, maxSceneQuads?: number) {
   const dataDir = mkdtempSync(join(tmpdir(), 'mcr-scn-'));
   const registry = new PackRegistry(blockPack());
   registry.add(packFromUpload('srv', undefined, undefined));
   const scenes = new SceneStore(dataDir);
-  const app = buildApp({ registry, scenes, uploads: { store: new UploadStore(dataDir), tokens: new Map([['srv', TOKEN]]), scenes, ...(maxSceneBytes ? { maxSceneBytes } : {}), ...(maxPackBytes ? { maxPackBytes } : {}) } });
+  const app = buildApp({ registry, scenes, ...(maxSceneQuads ? { maxSceneQuads } : {}), uploads: { store: new UploadStore(dataDir), tokens: new Map([['srv', TOKEN]]), scenes, ...(maxSceneBytes ? { maxSceneBytes } : {}), ...(maxPackBytes ? { maxPackBytes } : {}) } });
   const put = (name: string, body: Uint8Array, auth = TOKEN) =>
     app.inject({ method: 'PUT', url: `/api/packs/srv/scenes/${name}`, payload: Buffer.from(body), headers: { 'content-type': 'application/octet-stream', authorization: `Bearer ${auth}` } });
   return { app, put, scenes };
@@ -113,8 +113,28 @@ describe('GET /api/scenes and /api/scenes/:name/mesh', () => {
     // a pack upload moves the pack hash, and with it the ETag
     const { zipSync } = await import('fflate');
     const zip = zipSync({ 'pack.mcmeta': enc.encode('{"pack":{"pack_format":60,"description":"x"}}'), 'assets/x/items/a.json': json({ model: { type: 'minecraft:model', model: 'minecraft:block/stone' } }) });
-    await app.inject({ method: 'PUT', url: '/api/packs/srv', payload: Buffer.from(zip), headers: { 'content-type': 'application/zip', authorization: `Bearer ${TOKEN}` } });
-    expect((await app.inject('/api/scenes/spawn/mesh?pack=srv')).headers.etag).not.toBe(etag);
+    const upload = await app.inject({ method: 'PUT', url: '/api/packs/srv', payload: Buffer.from(zip), headers: { 'content-type': 'application/zip', authorization: `Bearer ${TOKEN}` } });
+    expect(upload.statusCode).toBe(200);
+    const after = await app.inject('/api/scenes/spawn/mesh?pack=srv');
+    expect(after.statusCode).toBe(200); // the scene survived the pack upload
+    expect(after.json<SceneMeshJson>().groups.opaque.quads).toBe(6);
+    expect(after.headers.etag).not.toBe(etag);
+  });
+
+  it('answers 422 SCENE_TOO_COMPLEX when the scene exceeds the quad limit', async () => {
+    const { app, put } = setupScenes(undefined, undefined, 3);
+    await put('spawn', floor);
+    const res = await app.inject('/api/scenes/spawn/mesh?pack=srv');
+    expect(res.statusCode).toBe(422);
+    expect(res.json()).toMatchObject({ code: 'SCENE_TOO_COMPLEX' });
+  });
+
+  it('answers 400 BAD_SCENE for a stored scene the parser rejects', async () => {
+    const { app, scenes } = setupScenes();
+    scenes.save('srv', 'junk', Uint8Array.from([1, 2, 3]), { size: [1, 1, 1], blocks: 1 });
+    const res = await app.inject('/api/scenes/junk/mesh?pack=srv');
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: 'BAD_SCENE' });
   });
 
   it('compresses the mesh when the client accepts gzip', async () => {

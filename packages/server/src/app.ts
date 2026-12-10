@@ -4,7 +4,7 @@ import compress from '@fastify/compress';
 import { LRUCache } from 'lru-cache';
 import { createHash } from 'node:crypto';
 import {
-  buildSceneMesh, parseSchematic, SceneTooComplexError,
+  buildSceneMesh, parseSchematic, SceneTooComplexError, SchemError, MAX_SCENE_QUADS,
   canonicalKey, DISPLAY_CONTEXTS, encodePng, evaluateItem, itemIcon, listItems, resolveManifestItem, type Components, type PlacedItem, supportsForm3d, type ItemForm, parseComponents, PLAYER_SLOTS, RenderError, renderItem, renderPlayer, withNs,
   type DisplayContext, type ErrorCode, type Pack, type PlayerSlot, type SlotItem,
 } from '@mcr/core';
@@ -26,6 +26,8 @@ export interface AppOptions {
   uploads?: UploadOptions;
   /** Enables GET /api/scenes and /api/scenes/:name/mesh. */
   scenes?: SceneStore;
+  /** Most quads a scene mesh may have; a bigger scene answers 422 SCENE_TOO_COMPLEX. Default MAX_SCENE_QUADS. */
+  maxSceneQuads?: number;
 }
 
 const STATUS: Record<ErrorCode, number> = {
@@ -53,7 +55,7 @@ function first(v: unknown): string | undefined {
 }
 
 export function buildApp({
-  registry, viewerDir, cacheSize = 500, skins, rendererVersion = '', uploads, scenes,
+  registry, viewerDir, cacheSize = 500, skins, rendererVersion = '', uploads, scenes, maxSceneQuads = MAX_SCENE_QUADS,
 }: AppOptions): FastifyInstance {
   const app = Fastify({
     logger: process.env.NODE_ENV !== 'test' && !process.env.VITEST,
@@ -229,9 +231,11 @@ export function buildApp({
         if (!entry) {
           let body: string;
           try {
-            body = JSON.stringify(toSceneWire(buildSceneMesh(pack, parseSchematic(scenes.read(pack.id, name)!))));
+            body = JSON.stringify(toSceneWire(buildSceneMesh(pack, parseSchematic(scenes.read(pack.id, name)!), { maxQuads: maxSceneQuads })));
           } catch (e) {
             if (e instanceof SceneTooComplexError) return reply.status(422).send({ code: 'SCENE_TOO_COMPLEX', message: e.message });
+            // a scene stored earlier that today's parser refuses
+            if (e instanceof SchemError) return reply.status(400).send({ code: 'BAD_SCENE', message: e.message });
             throw e;
           }
           entry = { body, etag: `"${createHash('sha1').update(key).digest('hex').slice(0, 16)}"` };
