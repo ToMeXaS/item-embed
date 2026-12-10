@@ -47,11 +47,18 @@ function gunzipCapped(bytes: Uint8Array, max: number): Uint8Array {
   return out;
 }
 
+/**
+ * Most values (tags, list elements, compound entries) one file may create. Arrays count as one value, so real
+ * schematics sit far below it; it stops a tiny gzip of millions of 1-byte values from exhausting the heap.
+ */
+export const NBT_MAX_VALUES = 4_000_000;
+
 class Reader {
   private pos = 0;
+  private values = 0;
   private readonly view: DataView;
 
-  constructor(private readonly bytes: Uint8Array) {
+  constructor(private readonly bytes: Uint8Array, private readonly maxValues: number) {
     this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   }
 
@@ -77,6 +84,8 @@ class Reader {
 
   payload(type: number, depth: number): NbtValue {
     if (depth > NBT_MAX_DEPTH) throw new NbtError(`NBT nested deeper than ${NBT_MAX_DEPTH}`);
+    // Every list element and compound entry is read through here, so this counts each value once.
+    if (++this.values > this.maxValues) throw new NbtError(`NBT has more than ${this.maxValues} values`);
     switch (type) {
       case 1: return this.view.getInt8(this.take(1));
       case 2: return this.view.getInt16(this.take(2));
@@ -136,15 +145,17 @@ class Reader {
  */
 export function readNbt(
   bytes: Uint8Array,
-  opts: { maxInflated?: number } = {},
+  opts: { maxInflated?: number; maxValues?: number } = {},
 ): { name: string; value: NbtCompound } {
   const max = opts.maxInflated ?? NBT_MAX_INFLATED;
   if (!Number.isFinite(max) || max < 0) throw new RangeError('maxInflated must be a non-negative finite number');
+  const maxValues = opts.maxValues ?? NBT_MAX_VALUES;
+  if (!Number.isFinite(maxValues) || maxValues < 0) throw new RangeError('maxValues must be a non-negative finite number');
   let data = bytes;
   if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
     data = gunzipCapped(bytes, max);
   }
-  const r = new Reader(data);
+  const r = new Reader(data, maxValues);
   const type = r.u8();
   if (type !== 10) throw new NbtError(`the root tag is type ${type}, not a compound`);
   const name = r.string();

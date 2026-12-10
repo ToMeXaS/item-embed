@@ -67,6 +67,25 @@ describe('readNbt', () => {
     expect(() => readNbt(raw)).toThrow(/bad gzip/);
   });
 
+  it('caps the number of values a file may create', () => {
+    // 5_000 empty compounds: 1 byte each, so they pass the "bytes left" list guard
+    const file = writeNbt({ l: list(10, Array.from({ length: 5_000 }, () => compound({}))) });
+    expect(() => readNbt(file, { maxValues: 1000 })).toThrow(/more than 1000 values/);
+    expect((readNbt(file).value.l as unknown[]).length).toBe(5_000);
+  });
+
+  it('counts an array as one value however long it is', () => {
+    const file = writeNbt({ a: bytes(new Uint8Array(1024 * 1024)) });
+    expect(readNbt(file, { maxValues: 10 }).value.a).toHaveLength(1024 * 1024);
+  });
+
+  it('rejects a maxValues that is not a non-negative finite number', () => {
+    const file = writeNbt({ a: int(1) });
+    for (const maxValues of [NaN, -1, Infinity]) {
+      expect(() => readNbt(file, { maxValues })).toThrow(RangeError);
+    }
+  });
+
   it('refuses array lengths past the end without allocating them', () => {
     // a byte array claiming 2^31-1 bytes
     const raw = Uint8Array.from([10, 0, 0, 7, 0, 1, 97, 0x7f, 0xff, 0xff, 0xff]);
