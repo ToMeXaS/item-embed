@@ -7,6 +7,9 @@ object SchematicFiles {
     /** Scene names the API accepts (and the .schem file names the plugin offers). */
     val NAME = Regex("^[a-z0-9][a-z0-9_-]{0,63}$")
 
+    /** The API's scene size limit: a bigger file is refused there, so it is not even sent. */
+    const val MAX_BYTES = 20L * 1024 * 1024
+
     /** FAWE's folder, then WorldEdit's, then `scene-dir` (relative to the server folder unless absolute). */
     fun dirs(pluginsDir: File, sceneDir: String?): List<File> = listOfNotNull(
         File(pluginsDir, "FastAsyncWorldEdit/schematics"),

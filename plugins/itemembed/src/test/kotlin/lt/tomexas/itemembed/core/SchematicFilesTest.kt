@@ -34,4 +34,9 @@ class SchematicFilesTest {
         assertEquals(listOf("a", "b"), SchematicFiles.names(dirs))
         assertNull(SchematicFiles.find("../b", dirs))
     }
+
+    @Test
+    fun `the size limit is the API's 20 MiB`() {
+        assertEquals(20L * 1024 * 1024, SchematicFiles.MAX_BYTES)
+    }
 }

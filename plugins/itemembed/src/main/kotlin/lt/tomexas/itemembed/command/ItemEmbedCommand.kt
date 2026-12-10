@@ -79,12 +79,22 @@ class ItemEmbedCommand(
                 val name = args.getOrNull(1)?.lowercase()
                     ?: return sender.sendMessage(Component.text("Usage: /$label scene upload <name>", NamedTextColor.RED))
                 if (uploader == null) return sender.sendMessage(Component.text("Uploads are off: ${config().disabledReason}", NamedTextColor.RED))
+                if (!SchematicFiles.NAME.matches(name)) {
+                    return sender.sendMessage(Component.text("Scene names are lowercase letters, digits, '-' or '_' (at most 64).", NamedTextColor.RED))
+                }
                 val dirs = schematicDirs()
                 val file = SchematicFiles.find(name, dirs)
                     ?: return sender.sendMessage(Component.text("No $name.schem in ${dirs.joinToString { it.path }}. Save one with //schem save $name.", NamedTextColor.RED))
+                if (file.length() > SchematicFiles.MAX_BYTES) {
+                    return sender.sendMessage(Component.text("$name.schem is larger than 20 MiB, the API's limit.", NamedTextColor.RED))
+                }
                 sender.sendMessage(Component.text("Uploading $name.schem to ${config().apiUrl}…", NamedTextColor.YELLOW))
                 async {
-                    val message = when (val r = uploader.upload(name, file.readBytes())) {
+                    val bytes = runCatching { file.readBytes() }.getOrElse { e ->
+                        sender.sendMessage(Component.text("Could not read $name.schem: ${e.message}", NamedTextColor.RED))
+                        return@async
+                    }
+                    val message = when (val r = uploader.upload(name, bytes)) {
                         is UploadOutcome.Ok -> Component.text("Scene $name uploaded: ${describeSceneReply(r.body)}", NamedTextColor.GREEN)
                         is UploadOutcome.Rejected -> Component.text("Scene $name refused (${r.status}): ${r.message}", NamedTextColor.RED)
                         is UploadOutcome.Failed -> Component.text("Scene $name upload failed: ${r.reason}", NamedTextColor.RED)
