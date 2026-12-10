@@ -8,6 +8,7 @@ data class ItemEmbedConfig(
     val autoSync: Boolean,
     val iconCacheSize: Int,
     val disabledReason: String?,
+    val sceneDir: String? = null,
 ) {
     // keep the token out of logs and error messages
     override fun toString() =
@@ -32,6 +33,7 @@ data class ItemEmbedConfig(
                 autoSync = values["auto-sync"] as? Boolean ?: true,
                 iconCacheSize = cache.coerceAtLeast(0),
                 disabledReason = if (token == null) "no upload token: set upload-token in config.yml or the $TOKEN_ENV environment variable" else null,
+                sceneDir = (values["scene-dir"] as? String)?.trim()?.ifEmpty { null },
             )
         }
     }

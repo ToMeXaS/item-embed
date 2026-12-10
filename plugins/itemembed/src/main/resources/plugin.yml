@@ -10,8 +10,8 @@ libraries:
   - org.jetbrains.kotlin:kotlin-stdlib:2.5.0
 commands:
   itemembed:
-    description: Sync Nexo items to the item API, or show the last sync
-    usage: /<command> <sync|status>
+    description: Sync Nexo items to the item API, upload schematic scenes, or show the last sync
+    usage: /<command> <sync|status|scene>
     aliases: [ ie ]
     permission: itemembed.admin
 permissions:

@@ -1,6 +1,10 @@
 package lt.tomexas.itemembed.command
 
 import lt.tomexas.itemembed.config.ItemEmbedConfig
+import lt.tomexas.itemembed.core.SceneUploader
+import lt.tomexas.itemembed.core.SchematicFiles
+import lt.tomexas.itemembed.core.UploadOutcome
+import lt.tomexas.itemembed.core.describeSceneReply
 import lt.tomexas.itemembed.sync.SyncResult
 import lt.tomexas.itemembed.sync.SyncService
 import net.kyori.adventure.text.Component
@@ -8,12 +12,19 @@ import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.command.Command
 import org.bukkit.command.CommandSender
 import org.bukkit.command.TabExecutor
+import java.io.File
 import java.time.Duration
 import java.time.Instant
 
-/** /itemembed sync | status */
-class ItemEmbedCommand(private val config: () -> ItemEmbedConfig, private val sync: () -> SyncService?) : TabExecutor {
-    private val subcommands = listOf("sync", "status")
+/** /itemembed sync | status | scene upload <name> | scene list */
+class ItemEmbedCommand(
+    private val config: () -> ItemEmbedConfig,
+    private val sync: () -> SyncService?,
+    private val scenes: () -> SceneUploader?,
+    private val schematicDirs: () -> List<File>,
+    private val async: (() -> Unit) -> Unit,
+) : TabExecutor {
+    private val subcommands = listOf("sync", "status", "scene")
 
     override fun onCommand(sender: CommandSender, command: Command, label: String, args: Array<out String>): Boolean {
         when (args.firstOrNull()?.lowercase()) {
@@ -33,7 +44,8 @@ class ItemEmbedCommand(private val config: () -> ItemEmbedConfig, private val sy
                 )
             }
             "status" -> status(sender)
-            else -> sender.sendMessage(Component.text("Usage: /$label <sync|status>", NamedTextColor.RED))
+            "scene" -> scene(sender, label, args.drop(1))
+            else -> sender.sendMessage(Component.text("Usage: /$label <sync|status|scene>", NamedTextColor.RED))
         }
         return true
     }
@@ -60,6 +72,51 @@ class ItemEmbedCommand(private val config: () -> ItemEmbedConfig, private val sy
         sender.sendMessage(Component.text("Last sync ${ago}s ago: ${last.status.name.lowercase()}, ${last.items} items. ${last.message}", color))
     }
 
-    override fun onTabComplete(sender: CommandSender, command: Command, label: String, args: Array<out String>): List<String> =
-        if (args.size == 1) subcommands.filter { it.startsWith(args[0].lowercase()) } else emptyList()
+    private fun scene(sender: CommandSender, label: String, args: List<String>) {
+        val uploader = scenes()
+        when (args.firstOrNull()?.lowercase()) {
+            "upload" -> {
+                val name = args.getOrNull(1)?.lowercase()
+                    ?: return sender.sendMessage(Component.text("Usage: /$label scene upload <name>", NamedTextColor.RED))
+                if (uploader == null) return sender.sendMessage(Component.text("Uploads are off: ${config().disabledReason}", NamedTextColor.RED))
+                val dirs = schematicDirs()
+                val file = SchematicFiles.find(name, dirs)
+                    ?: return sender.sendMessage(Component.text("No $name.schem in ${dirs.joinToString { it.path }}. Save one with //schem save $name.", NamedTextColor.RED))
+                sender.sendMessage(Component.text("Uploading $name.schem to ${config().apiUrl}…", NamedTextColor.YELLOW))
+                async {
+                    val message = when (val r = uploader.upload(name, file.readBytes())) {
+                        is UploadOutcome.Ok -> Component.text("Scene $name uploaded: ${describeSceneReply(r.body)}", NamedTextColor.GREEN)
+                        is UploadOutcome.Rejected -> Component.text("Scene $name refused (${r.status}): ${r.message}", NamedTextColor.RED)
+                        is UploadOutcome.Failed -> Component.text("Scene $name upload failed: ${r.reason}", NamedTextColor.RED)
+                    }
+                    sender.sendMessage(message)
+                }
+            }
+            "list" -> {
+                if (uploader == null) return sender.sendMessage(Component.text("Uploads are off: ${config().disabledReason}", NamedTextColor.RED))
+                async {
+                    val names = uploader.list()
+                    sender.sendMessage(
+                        when {
+                            names == null -> Component.text("Could not reach ${config().apiUrl}.", NamedTextColor.RED)
+                            names.isEmpty() -> Component.text("No scenes for pack ${config().packId} yet.", NamedTextColor.GRAY)
+                            else -> Component.text("Scenes: ${names.joinToString()}", NamedTextColor.GRAY)
+                        },
+                    )
+                }
+            }
+            else -> sender.sendMessage(Component.text("Usage: /$label scene <upload <name>|list>", NamedTextColor.RED))
+        }
+    }
+
+    override fun onTabComplete(sender: CommandSender, command: Command, label: String, args: Array<out String>): List<String> {
+        val last = args.lastOrNull()?.lowercase().orEmpty()
+        val options = when {
+            args.size == 1 -> subcommands
+            args.size == 2 && args[0].equals("scene", true) -> listOf("upload", "list")
+            args.size == 3 && args[0].equals("scene", true) && args[1].equals("upload", true) -> SchematicFiles.names(schematicDirs())
+            else -> emptyList()
+        }
+        return options.filter { it.startsWith(last) }
+    }
 }
