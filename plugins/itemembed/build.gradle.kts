@@ -40,11 +40,11 @@ tasks.jar {
     archiveFileName.set("ItemEmbed-${project.version}.jar")
 }
 
-/** Copies the built plugin into the local Paper test server (still 26.3 on the original dev machine). */
+/** Copies the built plugin into the local Paper 26.4 test server. */
 val deploy by tasks.registering(Copy::class) {
     dependsOn(tasks.jar)
     // the server folder holds files it keeps locked (e.g. LuckPerms' database) while running
     doNotTrackState("copies into a live server folder")
     from(tasks.jar.flatMap { it.archiveFile })
-    into(providers.gradleProperty("serverPlugins").orElse("C:/Users/TomasPC/Documents/MinecraftServers/Paper 26.3/plugins"))
+    into(providers.gradleProperty("serverPlugins").orElse("C:/Users/TomasPC/Documents/MinecraftServers/Paper 26.4/plugins"))
 }
