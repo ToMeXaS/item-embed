@@ -26,8 +26,16 @@ function gunzipCapped(bytes: Uint8Array, max: number): Uint8Array {
     if (total > max) throw new NbtError(`NBT data inflates past ${max} bytes`);
     chunks.push(chunk);
   });
+  // The input is pushed in slices, not in one call: fflate inflates everything it has been given before it
+  // calls ondata, so one big push would allocate a bomb's whole output before the cap check runs. With slices,
+  // the output between two checks is bounded by one slice's worth of deflate data.
+  const SLICE = 64 * 1024;
   try {
-    gz.push(bytes, true);
+    // Callers pass at least the 2-byte gzip magic, so the loop runs and the last slice is pushed as final.
+    for (let i = 0; i < bytes.length; i += SLICE) {
+      const end = Math.min(i + SLICE, bytes.length);
+      gz.push(bytes.subarray(i, end), end === bytes.length);
+    }
   } catch (e) {
     if (e instanceof NbtError) throw e;
     throw new NbtError(`bad gzip data: ${(e as Error).message}`);
@@ -130,9 +138,11 @@ export function readNbt(
   bytes: Uint8Array,
   opts: { maxInflated?: number } = {},
 ): { name: string; value: NbtCompound } {
+  const max = opts.maxInflated ?? NBT_MAX_INFLATED;
+  if (!Number.isFinite(max) || max < 0) throw new RangeError('maxInflated must be a non-negative finite number');
   let data = bytes;
   if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
-    data = gunzipCapped(bytes, opts.maxInflated ?? NBT_MAX_INFLATED);
+    data = gunzipCapped(bytes, max);
   }
   const r = new Reader(data);
   const type = r.u8();

@@ -47,6 +47,20 @@ describe('readNbt', () => {
     expect(readNbt(file).value.a).toHaveLength(10_000);
   });
 
+  it('refuses a 32 MiB zero array that gzip shrinks to a few KB', () => {
+    const file = writeNbt({ a: bytes(new Uint8Array(32 * 1024 * 1024)) });
+    expect(file.length).toBeLessThan(64 * 1024);
+    expect(() => readNbt(file, { maxInflated: 1024 * 1024 })).toThrow(/inflates past/);
+  }, 60_000);
+
+  it('rejects a maxInflated that is not a non-negative finite number', () => {
+    const file = writeNbt({ a: int(1) });
+    for (const maxInflated of [NaN, -1, Infinity]) {
+      expect(() => readNbt(file, { maxInflated })).toThrow(RangeError);
+    }
+    expect(() => readNbt(file, { maxInflated: 0 })).toThrow(/inflates past/);
+  });
+
   it('refuses garbage that starts with the gzip magic', () => {
     const raw = Uint8Array.from([0x1f, 0x8b, 1, 2, 3, 4, 5, 6, 7, 8]);
     expect(() => readNbt(raw)).toThrow(NbtError);
