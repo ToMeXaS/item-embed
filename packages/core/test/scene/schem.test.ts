@@ -43,6 +43,20 @@ describe('parseSchematic', () => {
     expect(parseSchematic(noOffset).origin).toEqual([2, 0, 2]);
   });
 
+  // The default origin for [4,3,4] is [2,0,2], so these expectations differ from it: they fail if the offset is ignored.
+  for (const [version, build] of [['v3', schemV3], ['v2', schemV2]] as const) {
+    it(`takes the origin from the ${version} offset, not the default`, () => {
+      const s = parseSchematic(build({ size: [4, 3, 4], palette: ['minecraft:air'], data: new Array(48).fill(0), offset: [-1, 0, -3] }));
+      expect(s.origin).toEqual([1, 0, 3]);
+    });
+
+    it(`clamps a ${version} offset that points outside the schematic, not to the default`, () => {
+      const s = parseSchematic(build({ size: [4, 3, 4], palette: ['minecraft:air'], data: new Array(48).fill(0), offset: [-9, 0, 0] }));
+      expect(s.origin).toEqual([3, 0, 0]);
+    });
+  }
+  // v2 also writes Offset [100,64,100]; the [1,0,3] result above can only come from WEOffset, not that tag.
+
   it('refuses bad files with BAD_SCENE and big ones with SCENE_TOO_LARGE', () => {
     const code = (f: () => unknown) => { try { f(); } catch (e) { return (e as SchemError).code; } return 'none'; };
     expect(code(() => parseSchematic(Uint8Array.from([1, 2, 3])))).toBe('BAD_SCENE');
