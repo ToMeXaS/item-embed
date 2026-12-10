@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Item Embed Playground</title>
-  <meta name="description" content="Embed interactive 3D Minecraft 26.3 items and players on any website, from vanilla or your own resource pack." />
+  <meta name="description" content="Embed interactive 3D Minecraft 26.4 items and players on any website, from vanilla or your own resource pack." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;600&display=swap" />
@@ -257,7 +257,7 @@
       <section id="notes">
         <h2>Good to know</h2>
         <ul>
-          <li>Rendering follows Minecraft 26.3 item definitions, including model transformations, <code>custom_model_data</code> and <code>item_model</code> from server resource packs.</li>
+          <li>Rendering follows Minecraft 26.4 item definitions, including model transformations, <code>custom_model_data</code> and <code>item_model</code> from server resource packs.</li>
           <li>Special models (chests, shulker boxes, beds, banners and shield patterns, heads, decorated pots, copper golem statues, trident, conduit) use Minecraft's own entity models. Player heads show the default skin; a <code>profile</code> is not resolved yet (<code>SKIN_FALLBACK</code>).</li>
           <li>Animated textures show their first frame.</li>
           <li>Raw data: <code>GET /api/item/&lt;id&gt;/mesh</code>, icons at <code>GET /api/item/&lt;id&gt;/icon.png</code> (<code>size</code> 16–256, default 64; <code>form</code>), whether an item has a 3D form at <code>GET /api/item/&lt;id&gt;/info</code>, item lists at <code>GET /api/items?pack=…</code> (<code>items</code>, plus <code>variants</code>: models a pack puts behind <code>custom_model_data</code>, each with the <code>components</code> that select it).</li>

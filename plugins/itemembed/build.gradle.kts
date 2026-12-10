@@ -12,6 +12,7 @@ repositories {
 }
 
 dependencies {
+    // 26.3 stable: the test server stays on 26.3 until FAWE/WorldGuard support 26.4 (api-version 26.3 also loads on 26.4)
     compileOnly("io.papermc.paper:paper-api:26.3.build.221-stable")
     compileOnly("com.nexomc:nexo:1.30.2") { isTransitive = false }
     // Nexo bundles creative (its pack model) unrelocated; NexoPack hands out its types

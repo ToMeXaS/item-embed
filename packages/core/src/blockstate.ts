@@ -4,17 +4,19 @@ import { assetPath, withNs } from './ids';
 import type { ModelResolver } from './resolver';
 import { elementQuads, type Quad } from './geometry';
 import { transformQuads } from './item-solids';
-import { compose, rotationX, rotationY, translation } from './player/mat4';
+import { compose, rotationX, rotationY, rotationZ, translation } from './player/mat4';
 import type { FaceName, ModelElement, Vec3 } from './types';
 
-export interface BlockModelRef { model: string; x: number; y: number; uvlock: boolean }
+/** A model a blockstate draws, turned by x, y and z in degrees (z: 26.4+, e.g. icicles pointing up). */
+export interface BlockModelRef { model: string; x: number; y: number; z: number; uvlock: boolean }
 type Node = Record<string, unknown>;
 const isNode = (v: unknown): v is Node => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 const ref = (v: unknown): BlockModelRef | undefined => {
   const m = Array.isArray(v) ? v[0] : v;
   if (!isNode(m) || typeof m.model !== 'string') return undefined;
-  return { model: withNs(m.model), x: Number(m.x ?? 0) || 0, y: Number(m.y ?? 0) || 0, uvlock: m.uvlock === true };
+  const angle = (v: unknown) => Number(v ?? 0) || 0;
+  return { model: withNs(m.model), x: angle(m.x), y: angle(m.y), z: angle(m.z), uvlock: m.uvlock === true };
 };
 
 /** `facing=north,half=lower` (or "") matches when every listed property has that value. */
@@ -47,9 +49,12 @@ export function blockStateModels(pack: Pack, block: string, state: Record<string
 }
 
 const DEG = Math.PI / 180;
-/** Minecraft rotates blockstate models clockwise seen from above about the block centre (y: 90 turns north to east). */
-const blockRotation = (x: number, y: number) =>
-  compose(translation(0.5, 0.5, 0.5), rotationY(-y * DEG), rotationX(-x * DEG), translation(-0.5, -0.5, -0.5));
+/**
+ * Minecraft turns blockstate models about the block centre, each axis negatively (y: 90 turns north to east, z: 90
+ * turns up to east), x first, then y, then z (Quadrant.fromXYZAngles: rotZ.compose(rotY.compose(rotX))).
+ */
+const blockRotation = (r: BlockModelRef) =>
+  compose(translation(0.5, 0.5, 0.5), rotationZ(-r.z * DEG), rotationY(-r.y * DEG), rotationX(-r.x * DEG), translation(-0.5, -0.5, -0.5));
 
 const FACES: FaceName[] = ['down', 'up', 'north', 'south', 'west', 'east'];
 const DIR: Record<FaceName, Vec3> = { down: [0, -1, 0], up: [0, 1, 0], north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0] };
@@ -78,9 +83,9 @@ export function blockSolids(pack: Pack, block: string, state: Record<string, str
   for (const r of blockStateModels(pack, block, state) ?? []) {
     const model = resolver.resolve(r.model);
     if (!model) { missing.push(r.model); continue; }
-    const rot = blockRotation(r.x, r.y);
+    const rot = blockRotation(r);
     for (const el of model.elements) {
-      if (r.uvlock && !el.rotation && (r.x || r.y)) solids.push(transformQuads(elementQuads(uvlockedElement(el, rot), tints), lift));
+      if (r.uvlock && !el.rotation && (r.x || r.y || r.z)) solids.push(transformQuads(elementQuads(uvlockedElement(el, rot), tints), lift));
       else solids.push(transformQuads(elementQuads(el, tints), compose(lift, rot)));
     }
   }
