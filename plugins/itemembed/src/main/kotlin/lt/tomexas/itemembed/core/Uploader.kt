@@ -40,6 +40,29 @@ internal fun apiMessage(body: String): String =
     Regex("\"message\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"").find(body)?.groupValues?.get(1)?.replace("\\\"", "\"") ?: body.take(300)
 
 /**
+ * Sends `request`, retrying connection errors and 5xx answers after each of `retryDelaysMs`. 4xx answers are final:
+ * retrying a refusal would not help.
+ */
+internal fun sendWithRetries(http: HttpClient, request: HttpRequest, sleep: (Long) -> Unit, retryDelaysMs: List<Long>): UploadOutcome {
+    var lastFailure = ""
+    for (attempt in 0..retryDelaysMs.size) {
+        if (attempt > 0) sleep(retryDelaysMs[attempt - 1])
+        try {
+            val res = http.send(request, HttpResponse.BodyHandlers.ofString())
+            when (res.statusCode()) {
+                200 -> return UploadOutcome.Ok(res.body())
+                in 400..499 -> return UploadOutcome.Rejected(res.statusCode(), apiMessage(res.body()))
+                else -> lastFailure = "the API answered ${res.statusCode()}: ${apiMessage(res.body())}"
+            }
+        } catch (e: Exception) {
+            // never include the request (it carries the token); the exception type and message are enough
+            lastFailure = "${e.javaClass.simpleName}: ${e.message ?: "no details"}"
+        }
+    }
+    return UploadOutcome.Failed(lastFailure)
+}
+
+/**
  * Uploads a pack and its item manifest to the item API (PUT /api/packs/{packId}). Blocking: call it off the main
  * thread. Connection errors and 5xx answers are retried after each of `retryDelaysMs`; refusals (4xx) are not.
  */
@@ -69,21 +92,6 @@ class Uploader(
             .PUT(HttpRequest.BodyPublishers.ofByteArray(body))
             .build()
 
-        var lastFailure = ""
-        for (attempt in 0..retryDelaysMs.size) {
-            if (attempt > 0) sleep(retryDelaysMs[attempt - 1])
-            try {
-                val res = http.send(request, HttpResponse.BodyHandlers.ofString())
-                when (res.statusCode()) {
-                    200 -> return UploadOutcome.Ok(res.body())
-                    in 400..499 -> return UploadOutcome.Rejected(res.statusCode(), apiMessage(res.body()))
-                    else -> lastFailure = "the API answered ${res.statusCode()}: ${apiMessage(res.body())}"
-                }
-            } catch (e: Exception) {
-                // never include the request (it carries the token); the exception type and message are enough
-                lastFailure = "${e.javaClass.simpleName}: ${e.message ?: "no details"}"
-            }
-        }
-        return UploadOutcome.Failed(lastFailure)
+        return sendWithRetries(http, request, sleep, retryDelaysMs)
     }
 }
