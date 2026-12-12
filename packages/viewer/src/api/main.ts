@@ -8,7 +8,6 @@ import { packFromQuery, queryWithPack } from './pack-query';
 import { consoleLine } from './console-log';
 import { sceneChoice } from './scene-picker';
 import { followSections } from './toc';
-import { viewForHash, type PageView } from './page-view';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const origin = location.origin;
@@ -580,35 +579,11 @@ window.addEventListener('message', (event) => {
   $('event-count').textContent = `(${++eventCount})`;
 });
 
-// ---------- two views: the playground and the "How to use" guide, one at a time ----------
-const guideIds = new Set(Array.from(document.querySelectorAll('#reference [id]'), (el) => el.id));
-const recheckSections = followSections(Array.from(document.querySelectorAll<HTMLAnchorElement>('.toc-links a')));
-let shownView: PageView | null = null;
-/** Shows the view the address asks for (#how-to-use or a guide section: the guide). Switching views starts at the
- *  top, or at the linked section; moving within the guide keeps the browser's own (smooth) anchor scrolling. */
-function showView() {
-  const view = viewForHash(location.hash, guideIds);
-  $('playground').hidden = view !== 'playground';
-  $('reference').hidden = view !== 'guide';
-  document.querySelectorAll<HTMLAnchorElement>('.view-tabs a').forEach((a) => {
-    if (viewForHash(a.hash, guideIds) === view) a.setAttribute('aria-current', 'page');
-    else a.removeAttribute('aria-current');
-  });
-  if (view !== shownView) {
-    const target = view === 'guide' ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
-    if (target && target.id !== 'how-to-use') target.scrollIntoView({ behavior: 'instant', block: 'start' });
-    else window.scrollTo({ top: 0, behavior: 'instant' });
-    shownView = view;
-  }
-  recheckSections();
-}
-addEventListener('hashchange', showView);
-showView();
-
 // ---------- start ----------
 async function init() {
   $('quick-snippet').textContent = `<iframe src="${origin}/embed/?item=diamond_sword" width="400" height="400" style="border:0"></iframe>`;
   renderSlotTabs();
+  followSections(Array.from(document.querySelectorAll<HTMLAnchorElement>('.toc-links a')));
   // the preview loads alongside the item list, not after it; what the list changes (a linked pack, its first item)
   // reaches the embed as an mcr:set once it is ready
   update();
