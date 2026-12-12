@@ -13,8 +13,8 @@ export function activeSection(tops: number[], line: number, atBottom: boolean): 
   return active;
 }
 
-/** Marks the menu link of the section being read (aria-current), following the scroll. */
-export function followSections(links: HTMLAnchorElement[], line = 120): void {
+/** Marks the menu link of the section being read (aria-current), following the scroll; returns a re-check. */
+export function followSections(links: HTMLAnchorElement[], line = 120): () => void {
   const sections = links.map((a) => document.querySelector<HTMLElement>(a.hash));
   let frame = 0;
   const update = () => {
@@ -33,4 +33,5 @@ export function followSections(links: HTMLAnchorElement[], line = 120): void {
   addEventListener('scroll', schedule, { passive: true });
   addEventListener('resize', schedule);
   update();
+  return schedule;
 }
