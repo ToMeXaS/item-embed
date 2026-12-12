@@ -62,6 +62,7 @@ for (const vp of WIDTHS) {
       if (vp.name === 'desktop') {
         await menu.locator('a.toc-top').click();
         await expect(page.locator('#grid')).toBeInViewport();
+        await expect.poll(() => page.evaluate(() => scrollY), { message: 'back at the very top of the page' }).toBe(0);
       } else {
         await expect(menu.locator('a.toc-top')).toBeHidden();
       }
