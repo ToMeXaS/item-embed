@@ -40,6 +40,30 @@ for (const size of [{ width: 1280, height: 720 }, { width: 1366, height: 768 }, 
   });
 }
 
+test('form fields are consistent: one height and font, a page style and a Minecraft-panel style', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/api');
+  await page.locator('#grid button').first().waitFor();
+  type Look = { id: string; height: number; font: string; radius: string; border: string; arrow: string };
+  const look = (selector: string) => page.locator(selector).evaluate((el): Look => {
+    const s = getComputedStyle(el);
+    return { id: el.id, height: Math.round(el.getBoundingClientRect().height), font: s.fontSize, radius: s.borderRadius, border: s.borderTopWidth, arrow: s.appearance };
+  });
+  await page.locator('#options-toggle').click();
+  const page_ = [await look('#pack-select'), await look('#display'), await look('#opt-dye')];
+  await page.keyboard.press('Escape');
+  await page.locator('[data-view="player"]').click();
+  const panel = [await look('#search'), await look('#skin'), await look('#model')];
+  const all = [...page_, ...panel];
+  expect(new Set(all.map((f) => f.height)), JSON.stringify(all)).toEqual(new Set([38]));
+  expect(new Set(all.map((f) => f.font)), JSON.stringify(all)).toEqual(new Set([all[0].font]));
+  // page fields: rounded; panel fields: square and bevelled, like Minecraft's search box
+  for (const f of page_) expect(f.radius, f.id).toBe('8px');
+  for (const f of panel) expect([f.radius, f.border], f.id).toEqual(['0px', '2px']);
+  // dropdowns draw the same arrow (ours), not each browser's own
+  for (const f of [...page_, ...panel].filter((x) => ['pack-select', 'display', 'model'].includes(x.id))) expect(f.arrow, f.id).toBe('none');
+});
+
 test('a taller window shows more inventory rows', async ({ page }) => {
   const rowsAt = async (height: number) => {
     await page.setViewportSize({ width: 1440, height });

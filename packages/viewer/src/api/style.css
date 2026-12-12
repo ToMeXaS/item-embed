@@ -75,7 +75,9 @@ a { color: var(--accent); }
 .topnav { display: flex; align-items: center; gap: 12px; }
 
 /* Controls */
-button, input, select, textarea { font: inherit; color: inherit; }
+button, input, select, textarea { font-family: inherit; line-height: inherit; color: inherit; }
+input, select, textarea { font-size: var(--field-font); }
+button { font-size: inherit; }
 button { cursor: pointer; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 7px 12px; font-weight: 700; font-size: 0.92rem; }
 button:hover { border-color: var(--muted); }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
@@ -83,11 +85,27 @@ button.primary:hover { filter: brightness(1.06); }
 button.small { padding: 4px 10px; font-size: 0.85rem; }
 button.link { border: 0; background: none; padding: 0; color: var(--accent); font-weight: 700; font-size: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .icon-button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 50%; }
-input:not([type='checkbox']):not([type='range']):not([type='color']), select, textarea {
-  width: 100%; min-width: 0; border: 1px solid var(--line); background: var(--field); border-radius: 8px; padding: 8px 10px;
+/* Form fields: two looks, one size. Page fields are rounded; fields inside the Minecraft panel (.mc-field) are square
+   and bevelled like its search box. Every single-line field and dropdown is --field-h tall in the same type size, and
+   dropdowns draw our own arrow. (:where keeps these rules weak, so .mc-field wins without fighting specificity.) */
+:root { --field-h: 38px; --field-font: 0.95rem;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238a959b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --chevron-mc: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='square'/%3E%3C/svg%3E"); }
+:where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']), select, textarea) {
+  width: 100%; min-width: 0; height: var(--field-h); padding: 0 12px; font-size: var(--field-font); line-height: 1.3;
+  color: var(--ink); background-color: var(--field); border: 1px solid var(--line); border-radius: 8px;
 }
-input:focus, select:focus, textarea:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
-textarea { resize: vertical; }
+:where(textarea) { height: auto; padding: 8px 12px; resize: vertical; }
+:where(select) { appearance: none; padding-right: 34px; background-image: var(--chevron); background-repeat: no-repeat; background-position: right 12px center; cursor: pointer; }
+:where(input, select, textarea):focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
+input[type='color'] { width: 48px; height: var(--field-h); padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); cursor: pointer; }
+input[type='color']:disabled { opacity: 0.4; cursor: default; }
+.mc-field { height: var(--field-h); padding: 0 10px; font-size: var(--field-font); color: var(--mc-search-ink); background-color: var(--mc-slot); border: 2px solid; border-color: var(--mc-lo) var(--mc-hi) var(--mc-hi) var(--mc-lo); border-radius: 0; }
+select.mc-field { padding-right: 32px; background-image: var(--chevron-mc); }
+.mc-field:focus { border-color: var(--mc-lo) var(--mc-hi) var(--mc-hi) var(--mc-lo); box-shadow: inset 0 0 0 2px var(--accent); }
+.mc-field::placeholder { color: var(--mc-search-ink); opacity: 0.7; }
+select.mc-field option { color: var(--ink); background: var(--panel); }
+input.mc-field::-webkit-search-cancel-button { filter: grayscale(1); }
 
 .app { display: grid; grid-template-columns: minmax(340px, 400px) minmax(0, 1fr); gap: 24px; align-items: start; max-width: 1440px; margin: 0 auto; padding: 12px 24px 20px; }
 .controls { display: grid; gap: 16px; align-content: start; min-width: 0; }
@@ -112,9 +130,7 @@ textarea { resize: vertical; }
 .inventory .picked code { color: var(--mc-text); font-size: 0.92rem; }
 .inventory .picked .link { margin-left: auto; color: var(--mc-text); }
 .player-fields { display: grid; gap: 8px; }
-.inventory .player-fields input, .inventory .player-fields select { padding: 5px 8px; color: var(--mc-search-ink); background: var(--mc-slot); border: 2px solid; border-color: var(--mc-lo) var(--mc-hi) var(--mc-hi) var(--mc-lo); border-radius: 0; }
-.inventory .player-fields input::placeholder { color: var(--mc-search-ink); opacity: 0.7; }
-.inventory .player-fields select option { color: var(--ink); background: var(--panel); }
+.player-fields .row > select { flex: 0 0 9em; } /* the skin field gets the room: its hint stays readable */
 .inventory .chips button { border-radius: 0; color: var(--mc-text); background: var(--mc-thumb-off); border: 2px solid; border-color: var(--mc-thumb-off-hi) var(--mc-thumb-off-lo) var(--mc-thumb-off-lo) var(--mc-thumb-off-hi); }
 .inventory .chips button[aria-pressed='true'] { background: var(--mc-panel); border-color: var(--mc-hi) var(--mc-edge) var(--mc-edge) var(--mc-hi); box-shadow: inset 0 -2px 0 var(--accent); }
 .inventory #grid-note { color: var(--mc-text); font-size: 0.85rem; }
@@ -129,8 +145,6 @@ textarea { resize: vertical; }
 .hint { margin: 0; color: var(--muted); font-size: 0.88rem; }
 .check { display: flex; align-items: center; gap: 8px; font-size: 0.95rem; white-space: nowrap; }
 .check input { width: 18px; height: 18px; accent-color: var(--accent); }
-input[type='color'] { width: 44px; height: 32px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); }
-input[type='color']:disabled { opacity: 0.4; }
 .range { display: grid; grid-template-columns: auto 1fr 4.5em; align-items: center; gap: 10px; font-size: 0.95rem; }
 .range input { accent-color: var(--accent); min-width: 0; }
 .range output { color: var(--muted); text-align: right; font-size: 0.88rem; }
@@ -164,10 +178,7 @@ details.inline > summary { font-weight: 400; }
 /* Creative-inventory search: a title and a sunken field in the panel header (in our font, not Minecraft's). */
 .inventory-head { display: flex; align-items: center; gap: 12px; }
 .inventory-title { flex: none; color: var(--mc-text); font-weight: 700; font-size: 1.02rem; }
-#search.mc-search { flex: 1; min-width: 0; padding: 5px 8px; font: inherit; color: var(--mc-search-ink); background: var(--mc-slot); border: 2px solid; border-color: var(--mc-lo) var(--mc-hi) var(--mc-hi) var(--mc-lo); border-radius: 0; outline: none; }
-#search.mc-search:focus { border-color: var(--mc-lo) var(--mc-hi) var(--mc-hi) var(--mc-lo); box-shadow: inset 0 0 0 2px var(--accent); }
-#search.mc-search::placeholder { color: var(--mc-search-ink); opacity: 0.6; }
-#search.mc-search::-webkit-search-cancel-button { filter: grayscale(1); }
+#search { flex: 1; min-width: 0; outline: none; }
 /* --grid-h: whole rows of slots; on desktops main.ts grows it to fill the column (fittedRows) */
 .inventory-body { --grid-h: 240px; display: flex; gap: 6px; align-items: flex-start; min-height: 0; }
 .inventory-grid { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, 40px); grid-auto-rows: 40px; align-content: start; gap: 0; justify-content: center; height: var(--grid-h); overflow-y: auto; scrollbar-width: none; }
