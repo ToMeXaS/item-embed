@@ -31,52 +31,50 @@
 
   <main class="app" id="playground">
     <section class="controls" aria-label="Configure the embed">
-      <div class="segmented" role="tablist" aria-label="What to show">
-        <button type="button" role="tab" data-view="item" aria-selected="true">Item</button>
-        <button type="button" role="tab" data-view="player" aria-selected="false">Player</button>
+      <div class="pack-row">
+        <label for="pack-select">Resource pack</label>
+        <select id="pack-select"><option value="vanilla">vanilla</option></select>
+        <p id="pack-status" class="status" role="status" aria-live="polite"></p>
       </div>
 
-      <fieldset class="group">
-        <legend>Resource pack</legend>
-        <div id="pack-registered">
-          <select id="pack-select" aria-label="Pack"><option value="vanilla">vanilla</option></select>
+      <!-- Minecraft's creative inventory: what to show as its tabs, everything for picking inside the panel -->
+      <div class="creative">
+        <div class="creative-tabs" role="tablist" aria-label="What to show">
+          <button type="button" role="tab" data-view="item" aria-selected="true">Item</button>
+          <button type="button" role="tab" data-view="player" aria-selected="false">Player</button>
         </div>
-        <p id="pack-status" class="status" role="status" aria-live="polite"></p>
-      </fieldset>
-
-      <fieldset class="group" id="player-group" hidden>
-        <legend>Player</legend>
-        <div class="row">
-          <input id="skin" placeholder="Username, UUID or skin URL" aria-label="Skin" spellcheck="false" />
-          <select id="model" aria-label="Arm model">
-            <option value="auto">Auto arms</option>
-            <option value="classic">Classic arms</option>
-            <option value="slim">Slim arms</option>
-          </select>
-        </div>
-        <div class="slot-tabs" id="slot-tabs" role="tablist" aria-label="Equipment slot"></div>
-      </fieldset>
-
-      <fieldset class="group">
-        <legend id="picker-title">Item</legend>
-        <div class="picked">
-          <span class="mc-slot"><img id="picked-icon" alt="" width="32" height="32" /></span>
-          <code id="picked-id"></code>
-          <button id="clear-slot" class="link" type="button" hidden>Remove</button>
-        </div>
-        <div id="ns-chips" class="chips" aria-label="Namespace"></div>
         <div class="inventory">
+          <div class="player-fields" id="player-group" hidden>
+            <div class="row">
+              <input id="skin" placeholder="Username, UUID or skin URL" aria-label="Skin" spellcheck="false" />
+              <select id="model" aria-label="Arm model">
+                <option value="auto">Auto arms</option>
+                <option value="classic">Classic arms</option>
+                <option value="slim">Slim arms</option>
+              </select>
+            </div>
+            <div class="slot-tabs" id="slot-tabs" role="tablist" aria-label="Equipment slot"></div>
+          </div>
+          <div class="picked">
+            <span class="mc-slot"><img id="picked-icon" alt="" width="32" height="32" /></span>
+            <div class="picked-text">
+              <span id="picker-title">Item</span>
+              <code id="picked-id"></code>
+            </div>
+            <button id="clear-slot" class="link" type="button" hidden>Remove</button>
+          </div>
+          <div id="ns-chips" class="chips" aria-label="Namespace"></div>
           <div class="inventory-head">
-            <label class="inventory-title" for="search">Search items</label>
+            <label class="inventory-title" for="search">Search</label>
             <input id="search" class="mc-search" type="search" spellcheck="false" autocomplete="off" />
           </div>
           <div class="inventory-body">
             <div id="grid" class="inventory-grid" role="listbox" aria-label="Items"></div>
             <div id="grid-track" class="mc-scroll" aria-hidden="true"><div id="grid-thumb" class="mc-scroll-thumb"></div></div>
           </div>
+          <p id="grid-note" class="hint"></p>
         </div>
-        <p id="grid-note" class="hint"></p>
-      </fieldset>
+      </div>
     </section>
 
     <section class="stage" aria-label="Preview">

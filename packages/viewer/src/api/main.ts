@@ -3,7 +3,7 @@ import { filterItems, namespaces, variantKey, type Variant } from './item-filter
 import { activeOptionCount, DEFAULT_OPTIONS, isArmor, TRIM_MATERIALS, TRIM_PATTERNS } from './item-options';
 import { pickItemForPack } from './pack-items';
 import { attachScrollbar } from './mc-scrollbar';
-import { padGrid } from './grid-fill';
+import { fittedRows, padGrid } from './grid-fill';
 import { packFromQuery, queryWithPack } from './pack-query';
 import { consoleLine } from './console-log';
 import { sceneChoice } from './scene-picker';
@@ -188,11 +188,18 @@ function moreButton() {
 /** Creative-inventory scrollbar beside the grid; call after the grid's content changes. */
 const syncGridScrollbar = attachScrollbar($('grid'), $('grid-track'), $('grid-thumb'));
 
-// empty slots fill whole rows, and the number of columns follows the grid's width
-new ResizeObserver(() => {
+/** Desktops (style.css): the inventory fills its column, in whole rows; elsewhere it shows 6 rows. */
+const inventoryFillsColumn = matchMedia('(min-width: 901px) and (min-height: 620px)');
+const MIN_GRID_ROWS = 4;
+function fitGrid() {
+  const body = $('grid').parentElement!;
+  const rows = inventoryFillsColumn.matches ? fittedRows(body.clientHeight, GRID_SLOT_PX, MIN_GRID_ROWS) : 6;
+  body.style.setProperty('--grid-h', `${rows * GRID_SLOT_PX}px`);
+  // empty slots fill whole rows, and the number of columns follows the grid's width
   padGrid($('grid'), GRID_SLOT_PX);
   syncGridScrollbar();
-}).observe($('grid'));
+}
+new ResizeObserver(fitGrid).observe($('grid').parentElement!);
 
 $('grid').addEventListener('click', (e) => {
   const button = (e.target as HTMLElement).closest('button[data-id]') as HTMLButtonElement | null;

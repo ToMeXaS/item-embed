@@ -5,6 +5,15 @@ const MC_VERSION = JSON.parse(readFileSync('minecraft-version.json', 'utf8')).mi
 
 test.skip(!existsSync(`.cache/vanilla-${MC_VERSION}/assets/minecraft/items`), 'run `pnpm fetch-vanilla` first');
 
+/**
+ * Types into the item search and waits until the grid shows the matches. The grid re-renders after a short pause: a
+ * click before then can land on whichever slot takes the old position.
+ */
+async function search(page: Page, text: string): Promise<void> {
+  await page.fill('#search', text);
+  await expect(page.locator('#grid-note')).toHaveText(/^\d+ shown$/);
+}
+
 test('picking an item from the inventory grid updates the preview and the embed code', async ({ page }) => {
   await page.goto('/api');
   await expect(page.locator('#log')).toContainText('"type":"mcr:loaded"', { timeout: 30_000 }); // the first item is up
@@ -114,7 +123,7 @@ test('in dark mode the embed stays transparent over the page', async ({ browser 
 test('armour can be shown in 3D; items without a 3D form hide the toggle', async ({ page }) => {
   await page.goto('/api');
   await page.locator('#grid button').first().waitFor();
-  await page.fill('#search', 'diamond_chestplate');
+  await search(page, 'diamond_chestplate');
   await page.locator('#grid button[data-id="minecraft:diamond_chestplate"]').click();
   await page.locator('#options-toggle').click();
   await expect(page.locator('#form-field')).toBeVisible();
@@ -123,7 +132,7 @@ test('armour can be shown in 3D; items without a 3D form hide the toggle', async
   await page.locator('[data-form="3d"]').click();
   await expect(page.locator('#snippet')).toContainText('form=3d');
   await expect(loaded, 'the 3D form is loaded').toHaveCount(2, { timeout: 30_000 });
-  await page.fill('#search', 'stick');
+  await search(page, 'stick');
   await page.locator('#grid button[data-id="minecraft:stick"]').click();
   await expect(page.locator('#form-field')).toBeHidden();
   await expect(page.locator('#snippet')).not.toContainText('form=3d');
@@ -138,7 +147,7 @@ test('custom_model_data variants are listed and picking one fills in its compone
   await expect(page.locator('#snippet')).toContainText('item=feather&components=%7Bcustom_model_data%3A%7Bfloats%3A%5B3.0f%5D%7D%7D');
   await expect(page.locator('#log')).toContainText('"type":"mcr:loaded","item":"minecraft:feather"', { timeout: 30_000 });
   // back to the plain item: its custom_model_data goes away
-  await page.fill('#search', 'feather');
+  await search(page, 'feather');
   await page.locator('#grid button[data-id="minecraft:feather"]').click();
   await expect(page.locator('#snippet')).not.toContainText('custom_model_data');
 });
@@ -225,10 +234,7 @@ test('an uploaded pack with an item manifest shows real names and embeds the rea
   await page.selectOption('#pack-select', 'uploads');
   const slot = page.locator('#grid button[data-id="test:shiny"]');
   await expect(slot).toHaveAttribute('title', /Shiny Gem/);
-  await page.fill('#search', 'shiny gem');
-  // the search re-renders the grid after a short pause: click once it has, or the click can land on the slot that
-  // takes the old position (test:gem)
-  await expect(page.locator('#grid-note')).toHaveText(/^\d+ shown$/);
+  await search(page, 'shiny gem');
   await slot.click();
   await expect(page.locator('#picked-id')).toContainText('Shiny Gem');
   await expect(page.locator('#snippet')).toContainText('item=test%3Ashiny');
@@ -240,7 +246,7 @@ test('boats and doors have a 3D form in the playground', async ({ page }) => {
   for (const item of ['oak_boat', 'oak_door']) {
     await page.goto('/api');
     await page.locator('#grid button').first().waitFor();
-    await page.fill('#search', item);
+    await search(page, item);
     const slot = page.locator(`#grid button[data-id="minecraft:${item}"]`);
     await slot.waitFor();
     await slot.click();

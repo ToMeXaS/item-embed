@@ -8,6 +8,11 @@ export function emptySlotCount(items: number, columns: number, visibleRows: numb
   return rows * columns - items;
 }
 
+/** Whole rows of `slotSize` px slots that fit in `available` px (never a half row), at least `minRows`. */
+export function fittedRows(available: number, slotSize: number, minRows: number): number {
+  return Math.max(minRows, Math.floor(available / slotSize));
+}
+
 /** Re-pads `grid` (a CSS grid of fixed-size slots) with inert empty slots; call after its items or size change. */
 export function padGrid(grid: HTMLElement, slotSize: number): void {
   grid.querySelectorAll(':scope > .empty-slot').forEach((pad) => pad.remove());
