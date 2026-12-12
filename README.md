@@ -54,7 +54,8 @@ See `packs/README.md`. Select one in an embed with `?pack=<id>`.
 Each entry in `packs/packs.json` is a pack the ItemEmbed plugin uploads:
 
 - `{ "id": "srv", "upload": { "tokenEnv": "SRV_UPLOAD_TOKEN" } }`: uploaded through the API with that token, by the
-  ItemEmbed plugin (`plugins/itemembed`). This is how custom items get rendered.
+  ItemEmbed plugin (`plugins/itemembed`). This is how custom items get rendered. The plugin syncs after every Nexo
+  pack generation and on `/itemembed sync`, and tells online players with `itemembed.admin` how it went.
   - Use `PUT /api/packs/srv` with a zip, or multipart `pack` + `manifest`.
   - Use `PUT /api/packs/srv/manifest` for the manifest alone.
   - Uploads are stored in `DATA_DIR` (default `.data/`).
