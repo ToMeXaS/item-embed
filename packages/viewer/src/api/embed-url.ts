@@ -47,7 +47,7 @@ export function initialState(): PlaygroundState {
     model: 'auto',
     slots: Object.fromEntries(SLOTS.map((s) => [s, emptyTarget()])) as Record<Slot, Target>,
     bg: 'transparent',
-    rotate: true,
+    rotate: false, // a still preview: easier to look at, and it costs nothing to draw (on demand)
   };
 }
 

@@ -189,11 +189,15 @@ test('rotate and copy are icon buttons on the preview itself', async ({ page }) 
     await expect(page.locator(`#stage-frame ${id}`)).toBeVisible();
     await expect(page.locator(`${id} svg`)).toHaveCount(1);
   }
-  await expect(page.locator('#rotate')).toHaveAttribute('aria-label', 'Stop rotating');
-  await page.locator('#rotate').click();
+  // rotation starts off: the preview holds still, and the embed code says so
   await expect(page.locator('#rotate')).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('#rotate')).toHaveAttribute('aria-label', 'Rotate');
   await expect(page.locator('#snippet')).toContainText('auto_rotate=0');
+  await expect(page.locator('#frame')).toHaveAttribute('src', /auto_rotate=0/);
+  await page.locator('#rotate').click();
+  await expect(page.locator('#rotate')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#rotate')).toHaveAttribute('aria-label', 'Stop rotating');
+  await expect(page.locator('#snippet')).not.toContainText('auto_rotate');
   await expect(page.locator('#copy')).toHaveAttribute('aria-label', 'Copy embed code');
 });
 
