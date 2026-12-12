@@ -84,6 +84,23 @@ test('the selected creative tab joins the panel: same colour, its outline ending
   }
 });
 
+for (const width of [1440, 1280, 390]) {
+  test(`every equipment slot's name fits on one line (${width} px wide)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/api');
+    await page.locator('#grid button').first().waitFor();
+    await page.locator('[data-view="player"]').click();
+    const lines = await page.locator('#slot-tabs button').evaluateAll((buttons) => buttons.map((b) => {
+      const text = [...b.childNodes].find((n) => n.nodeType === Node.TEXT_NODE)!;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const tops = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+      return `${text.textContent}: ${tops.size}`;
+    }));
+    expect(lines).toEqual(['Helmet: 1', 'Chest: 1', 'Legs: 1', 'Boots: 1', 'Main hand: 1', 'Off hand: 1']);
+  });
+}
+
 test('a taller window shows more inventory rows', async ({ page }) => {
   const rowsAt = async (height: number) => {
     await page.setViewportSize({ width: 1440, height });
