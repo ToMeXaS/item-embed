@@ -75,8 +75,13 @@ describe('isArmor', () => {
 describe('embedUrl / packQuery', () => {
   const base = initialState();
 
+  it('the playground starts with rotation off, written out (the embed rotates by default)', () => {
+    expect(base.rotate).toBe(false);
+    expect(embedUrl('https://x.test', base)).toBe('https://x.test/embed/?item=diamond_sword&auto_rotate=0');
+  });
+
   it('item view: only non-default parameters', () => {
-    expect(embedUrl('https://x.test', base)).toBe('https://x.test/embed/?item=diamond_sword');
+    expect(embedUrl('https://x.test', { ...base, rotate: true })).toBe('https://x.test/embed/?item=diamond_sword');
     const s: PlaygroundState = { ...base, item: { ...base.item, options: { ...DEFAULT_OPTIONS, enchanted: true } }, display: 'ground', bg: 'dark', rotate: false };
     expect(embedUrl('https://x.test', s)).toBe('https://x.test/embed/?item=diamond_sword&components=%7Benchantment_glint_override%3Atrue%7D&display=ground&bg=1c2226&auto_rotate=0');
   });
@@ -87,7 +92,7 @@ describe('embedUrl / packQuery', () => {
   });
 
   it('registered packs (vanilla is the default and left out)', () => {
-    const live = { ...base, pack: { mode: 'registered' as const, id: 'nexo-live' } };
+    const live = { ...base, rotate: true, pack: { mode: 'registered' as const, id: 'nexo-live' } };
     expect(packQuery(live).toString()).toBe('pack=nexo-live');
     expect(packQuery(base).toString()).toBe('');
     expect(embedUrl('https://x.test', live)).toBe('https://x.test/embed/?pack=nexo-live&item=diamond_sword');

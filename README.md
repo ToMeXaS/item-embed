@@ -54,7 +54,8 @@ See `packs/README.md`. Select one in an embed with `?pack=<id>`.
 Each entry in `packs/packs.json` is a pack the ItemEmbed plugin uploads:
 
 - `{ "id": "srv", "upload": { "tokenEnv": "SRV_UPLOAD_TOKEN" } }`: uploaded through the API with that token, by the
-  ItemEmbed plugin (`plugins/itemembed`). This is how custom items get rendered.
+  ItemEmbed plugin (`plugins/itemembed`). This is how custom items get rendered. The plugin syncs after every Nexo
+  pack generation and on `/itemembed sync`, and tells online players with `itemembed.admin` how it went.
   - Use `PUT /api/packs/srv` with a zip, or multipart `pack` + `manifest`.
   - Use `PUT /api/packs/srv/manifest` for the manifest alone.
   - Uploads are stored in `DATA_DIR` (default `.data/`).
@@ -82,9 +83,16 @@ The playground's **Scene** dropdown lists the pack's scenes; the chosen one is d
 real block scale, with the schematic's origin (where you stood for `//copy`) on the item. Scenes are a preview
 feature: embed links never include them.
 
-- `PUT /api/packs/<id>/scenes/<name>` — the `.schem` file (`application/octet-stream`), with the pack's upload
-  token. At most 20 MiB and 256 blocks per side.
-- `GET /api/scenes?pack=<id>` — `{ pack, scenes: [{ name, size, blocks }] }`.
+The upload also saves the way you are looking, so in the player view the player looks that way (and in the item
+view the camera does). Stand facing the build when you run the command. To choose a direction instead, add it:
+`/itemembed scene upload spawn north` (`north`, `east`, `south`, `west`, a number of degrees, or `none`).
+
+- `PUT /api/packs/<id>/scenes/<name>[?facing=<degrees>]` — the `.schem` file (`application/octet-stream`), with the
+  pack's upload token. At most 20 MiB and 256 blocks per side. `facing` is Minecraft yaw: 0 south, 90 west,
+  180 north, 270 east.
+- `DELETE /api/packs/<id>/scenes/<name>` — removes a scene, with the pack's upload token (`UNKNOWN_SCENE` if there
+  is none). In game: `/itemembed scene delete <name>`.
+- `GET /api/scenes?pack=<id>` — `{ pack, scenes: [{ name, size, blocks, facing? }] }`.
 - `GET /api/scenes/<name>/mesh?pack=<id>` — the scene mesh (gzip/br, ETag).
 
 Not drawn yet: water and lava, grass and leaf tint, chests, beds, signs, banners, heads and other block entities,

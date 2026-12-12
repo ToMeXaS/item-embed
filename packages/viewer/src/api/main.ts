@@ -3,10 +3,13 @@ import { filterItems, namespaces, variantKey, type Variant } from './item-filter
 import { activeOptionCount, DEFAULT_OPTIONS, isArmor, TRIM_MATERIALS, TRIM_PATTERNS } from './item-options';
 import { pickItemForPack } from './pack-items';
 import { attachScrollbar } from './mc-scrollbar';
-import { padGrid } from './grid-fill';
+import { fittedRows, padGrid } from './grid-fill';
 import { packFromQuery, queryWithPack } from './pack-query';
 import { consoleLine } from './console-log';
-import { sceneChoice } from './scene-picker';
+import { sceneChoice, sceneNote } from './scene-picker';
+import { followSections } from './toc';
+import { packEntry } from './pack-picker';
+import { attachListbox } from './listbox';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const origin = location.origin;
@@ -68,12 +71,16 @@ function setStatus(state: 'ok' | 'error' | 'loading' | '', text: string) {
 }
 
 // ---------- items ----------
+/** The latest item list asked for: an answer to an older one (another pack, chosen before it came) is dropped. */
+let itemsRequest = 0;
 async function loadItems(pickNew: boolean): Promise<void> {
   const q = packQuery(state);
+  const request = ++itemsRequest;
   setStatus('loading', 'Loading items…');
   try {
     const res = await fetch(`/api/items${q.toString() ? `?${q}` : ''}`);
     const body = await res.json();
+    if (request !== itemsRequest) return;
     variants = new Map();
     names = {};
     if (!res.ok) {
@@ -89,6 +96,7 @@ async function loadItems(pickNew: boolean): Promise<void> {
       if (pickNew && state.view === 'item') state.item.item = pickItemForPack(state.item.item, ids);
     }
   } catch {
+    if (request !== itemsRequest) return;
     items = [];
     variants = new Map();
     names = {};
@@ -148,14 +156,13 @@ function renderGrid() {
       return b;
     }),
   );
-  padGrid(grid, GRID_SLOT_PX);
-  syncGridScrollbar();
   const note = $('grid-note');
   if (matches.length > gridLimit) {
     note.replaceChildren(`Showing ${gridLimit} of ${matches.length}. `, moreButton());
   } else {
     note.textContent = items.length ? `${matches.length} shown` : '';
   }
+  fitGrid(); // after the note: its height counts
 }
 
 /** Moves the grid's selection to the edited target, without rebuilding the grid (and reloading its icons). */
@@ -182,16 +189,42 @@ function moreButton() {
 /** Creative-inventory scrollbar beside the grid; call after the grid's content changes. */
 const syncGridScrollbar = attachScrollbar($('grid'), $('grid-track'), $('grid-thumb'));
 
-// empty slots fill whole rows, and the number of columns follows the grid's width
-new ResizeObserver(() => {
-  padGrid($('grid'), GRID_SLOT_PX);
+/**
+ * Desktops (style.css): the inventory fills its column with as many whole rows as fit between the grid's top and the
+ * column's bottom, less what sits below the grid (its note, the panel's edge). The panel then ends right under its
+ * note, and the sliver a whole row leaves over falls outside it. Elsewhere the grid shows 6 rows.
+ */
+const inventoryFillsColumn = matchMedia('(min-width: 901px) and (min-height: 620px)');
+const MIN_GRID_ROWS = 4;
+const column = $('grid').closest<HTMLElement>('.creative')!;
+const panel = $('grid').closest<HTMLElement>('.inventory')!;
+function fitGrid() {
+  const grid = $('grid');
+  let rows = 6;
+  if (inventoryFillsColumn.matches) {
+    const p = getComputedStyle(panel);
+    const note = $('grid-note');
+    const below = (note.offsetHeight ? note.offsetHeight + parseFloat(p.rowGap || '0') : 0)
+      + parseFloat(p.paddingBottom) + parseFloat(p.borderBottomWidth) + parseFloat(p.marginBottom);
+    rows = fittedRows(column.getBoundingClientRect().bottom - grid.getBoundingClientRect().top - below, GRID_SLOT_PX, MIN_GRID_ROWS);
+  }
+  grid.parentElement!.style.setProperty('--grid-h', `${rows * GRID_SLOT_PX}px`);
+  // empty slots fill whole rows, and the number of columns follows the grid's width
+  padGrid(grid, GRID_SLOT_PX);
   syncGridScrollbar();
-}).observe($('grid'));
+}
+// the column's size comes from the window (not from the grid), so this never feeds back into itself
+new ResizeObserver(fitGrid).observe(column);
 
 $('grid').addEventListener('click', (e) => {
   const button = (e.target as HTMLElement).closest('button[data-id]') as HTMLButtonElement | null;
   if (!button) return;
   const t = target();
+  // in the player tab the slot's own item, clicked again, comes off (the item tab always shows an item)
+  if (state.view === 'player' && t.item && entryOf(t) === button.dataset.id) {
+    clearSlot();
+    return;
+  }
   const wasVariant = variants.has(entryOf(t));
   const variant = variants.get(button.dataset.id!);
   const id = variant ? variant.item : button.dataset.id!;
@@ -221,7 +254,7 @@ $('search').addEventListener('input', () => {
 // ---------- the edited item / slot ----------
 function renderTarget() {
   const t = target();
-  $('picker-title').textContent = state.view === 'item' ? 'Item' : `${SLOT_LABELS[activeSlot]} slot`;
+  $('picker-title').textContent = state.view === 'item' ? 'Selected item' : `${SLOT_LABELS[activeSlot]} slot`;
   const variant = variants.get(entryOf(t));
   const named = names[t.item.includes(':') ? t.item : `minecraft:${t.item}`];
   $('picked-id').textContent = variant ? variant.label : named ? `${named} · ${t.item}` : t.item || 'Empty: pick an item below';
@@ -329,13 +362,15 @@ $('display').addEventListener('input', () => {
   state.display = $<HTMLSelectElement>('display').value;
   update();
 });
-$('clear-slot').addEventListener('click', () => {
+/** Empties the player slot being edited (its Remove button, or its item clicked again in the grid). */
+function clearSlot() {
   state.slots[activeSlot] = { item: '', options: { ...DEFAULT_OPTIONS }, advanced: null };
+  markSelected();
   renderTarget();
   renderSlotTabs();
-  renderGrid();
   update();
-});
+}
+$('clear-slot').addEventListener('click', clearSlot);
 
 const fillSelect = (id: string, values: string[]) =>
   $(id).append(...values.map((v) => new Option(v.replace(/_/g, ' '), v)));
@@ -400,11 +435,63 @@ function rememberPack() {
   history.replaceState(null, '', `${location.pathname}${queryWithPack(location.search, state.pack.id)}${location.hash}`);
 }
 
-$('pack-select').addEventListener('input', () => {
-  state.pack = { mode: 'registered', id: $<HTMLSelectElement>('pack-select').value };
-  rememberPack();
-  void loadItems(true);
-  void loadScenes();
+/** The pack picker's button shows the current pack: its icon and name (the status line below says how many items). */
+function renderPackButton() {
+  const id = state.pack.id;
+  const entry = packEntry(id);
+  const button = $('pack-button');
+  button.dataset.pack = id;
+  $('pack-name').textContent = entry.name;
+  $<HTMLImageElement>('pack-icon').src = `/api/item/${encodeURIComponent(entry.icon)}/icon.png`;
+  $('pack-list').querySelectorAll<HTMLElement>('[role="option"]').forEach((o) => o.setAttribute('aria-selected', String(o.dataset.pack === id)));
+}
+
+/** One row per pack on the server: icon, name and a note, like Minecraft's resource pack list. */
+function renderPackList(packs: string[]) {
+  $('pack-list').replaceChildren(
+    ...packs.map((id) => {
+      const entry = packEntry(id);
+      const li = document.createElement('li');
+      li.setAttribute('role', 'option');
+      li.tabIndex = -1;
+      li.dataset.pack = id;
+      const icon = document.createElement('span');
+      icon.className = 'mc-slot pack-icon';
+      const img = document.createElement('img');
+      img.alt = '';
+      img.width = img.height = 32;
+      img.src = `/api/item/${encodeURIComponent(entry.icon)}/icon.png`;
+      icon.append(img);
+      const text = document.createElement('span');
+      text.className = 'pack-text';
+      const name = document.createElement('span');
+      name.className = 'pack-name';
+      name.textContent = entry.name;
+      const note = document.createElement('span');
+      note.className = 'pack-note';
+      note.textContent = entry.note;
+      text.append(name, note);
+      li.append(icon, text);
+      return li;
+    }),
+  );
+  renderPackButton();
+}
+
+attachListbox({
+  picker: $('pack-button').parentElement!,
+  button: $('pack-button'),
+  list: $('pack-list'),
+  key: 'pack',
+  current: () => state.pack.id,
+  choose: (id) => {
+    if (!id || id === state.pack.id) return;
+    state.pack = { mode: 'registered', id };
+    renderPackButton();
+    rememberPack();
+    void loadItems(true);
+    void loadScenes();
+  },
 });
 
 // ---------- popovers over the preview (item options, embed code): one open at a time ----------
@@ -497,29 +584,70 @@ function sendScene(): void {
   send({ type: 'mcr:scene', pack: state.pack.id, name: state.scene });
 }
 
-/** Fills the Scene dropdown with the pack's scenes; a selection the pack no longer has falls back to none. */
+/** The scene picker's button and list show the chosen scene (or None). */
+function renderSceneButton() {
+  $('scene-name').textContent = state.scene ?? 'None';
+  $('scene-button').classList.toggle('active', state.scene !== null);
+  $('scene-list').querySelectorAll<HTMLElement>('[role="option"]').forEach((o) => o.setAttribute('aria-selected', String((o.dataset.scene || null) === state.scene)));
+}
+
+/** One row per choice: None, then each scene with its size (and facing), like the pack picker's rows. */
+function sceneOption(value: string, name: string, note: string): HTMLLIElement {
+  const li = document.createElement('li');
+  li.setAttribute('role', 'option');
+  li.tabIndex = -1;
+  li.dataset.scene = value;
+  const text = document.createElement('span');
+  text.className = 'pack-text';
+  const title = document.createElement('span');
+  title.className = 'pack-name';
+  title.textContent = name;
+  const sub = document.createElement('span');
+  sub.className = 'pack-note';
+  sub.textContent = note;
+  text.append(title, sub);
+  li.append(text);
+  return li;
+}
+
+/** Fills the scene picker with the pack's scenes; a selection the pack no longer has falls back to none. */
+let scenesRequest = 0;
 async function loadScenes(): Promise<void> {
-  let list: { name: string }[] = [];
+  const request = ++scenesRequest;
+  let list: { name: string; size: number[]; blocks: number; facing?: number }[] = [];
   try {
     const res = await fetch(`/api/scenes?${packQuery(state)}`);
-    if (res.ok) list = ((await res.json()) as { scenes: { name: string }[] }).scenes;
+    if (res.ok) list = ((await res.json()) as { scenes: typeof list }).scenes;
   } catch {
     // no scenes
   }
+  if (request !== scenesRequest) return; // another pack was chosen meanwhile
   const { names, selected } = sceneChoice(list, state.scene);
-  const select = $<HTMLSelectElement>('scene-select');
-  select.replaceChildren(new Option('None', ''), ...names.map((n) => new Option(n, n)));
-  select.value = selected ?? '';
+  $('scene-list').replaceChildren(
+    sceneOption('', 'None', 'Only the item, on the background'),
+    ...list.map((s) => sceneOption(s.name, s.name, sceneNote(s))),
+  );
   $('scene-pick').hidden = names.length === 0;
   if (selected !== state.scene) {
     state.scene = selected;
     sendScene();
   }
+  renderSceneButton();
 }
 
-$('scene-select').addEventListener('change', () => {
-  state.scene = $<HTMLSelectElement>('scene-select').value || null;
-  sendScene();
+attachListbox({
+  picker: $('scene-pick'),
+  button: $('scene-button'),
+  list: $('scene-list'),
+  key: 'scene',
+  current: () => state.scene ?? '',
+  choose: (name) => {
+    const scene = name || null;
+    if (scene === state.scene) return;
+    state.scene = scene;
+    renderSceneButton();
+    sendScene();
+  },
 });
 
 $('copy').addEventListener('click', async () => {
@@ -574,22 +702,20 @@ window.addEventListener('message', (event) => {
 async function init() {
   $('quick-snippet').textContent = `<iframe src="${origin}/embed/?item=diamond_sword" width="400" height="400" style="border:0"></iframe>`;
   renderSlotTabs();
+  followSections(Array.from(document.querySelectorAll<HTMLAnchorElement>('.toc-links a')));
   // the preview loads alongside the item list, not after it; what the list changes (a linked pack, its first item)
   // reaches the embed as an mcr:set once it is ready
   update();
   let packs = ['vanilla'];
   try {
     packs = ((await (await fetch('/api/packs')).json()) as { packs: string[] }).packs;
-    $<HTMLSelectElement>('pack-select').replaceChildren(...packs.map((id) => new Option(id, id)));
   } catch {
-    // keep the static "vanilla" option
+    // vanilla only
   }
   // a link may name the pack: ?pack=nexo-live
   const asked = packFromQuery(location.search, packs);
-  if (asked && 'id' in asked) {
-    $<HTMLSelectElement>('pack-select').value = asked.id;
-    state.pack = { mode: 'registered', id: asked.id };
-  }
+  if (asked && 'id' in asked) state.pack = { mode: 'registered', id: asked.id };
+  renderPackList(packs);
   await loadItems(asked !== undefined && 'id' in asked);
   await loadScenes();
   if (asked && 'error' in asked) setStatus('error', asked.error);

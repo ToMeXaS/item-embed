@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { DisplayContext, ItemMeshJson, PlayerMeshJson } from '@mcr/core/wire';
 import { buildItemObject } from './item-object';
-import { buildPlayerObject } from './player-object';
+import { buildPlayerObject, idlePose } from './player-object';
 import { applyDisplay } from './display';
 import { addGlints } from './glint';
 import { buildItemLights } from './lights';
@@ -12,6 +12,7 @@ import { CAMERA, RENDERER } from './render-config';
 import { modelPointAt, pointerNdc } from './cursor-zoom';
 import { clampOffset, draggedOffset, offsetKeeping, offsetLimit, type ViewOffset } from './view-offset';
 import { createFrameLoop, type FrameLoop } from './frame-loop';
+import { sceneOffsetY, sceneRotationY } from './scene-backdrop';
 
 export interface ViewOptions { bg: string; lighting: 'item' | 'studio'; autoRotate: number }
 export type GlintMode = 'auto' | 'on' | 'off';
@@ -25,6 +26,8 @@ export class ItemView {
   private readonly displayRoot = new THREE.Group();
   private readonly clock = new THREE.Clock();
   private glints: { update(seconds: number): void }[] = [];
+  /** Run every frame while something is shown (the player's idle arm bob); frames keep coming while there are any. */
+  private animations: ((seconds: number) => void)[] = [];
   private guiLight: 'front' | 'side' = 'side';
   private mode: 'item' | 'player' = 'item';
   /** Draws only when something changed or moves (see frame-loop.ts). */
@@ -86,8 +89,9 @@ export class ItemView {
     const moved = this.controls.update();
     const t = this.clock.getElapsedTime();
     for (const g of this.glints) g.update(t);
+    for (const animate of this.animations) animate(t);
     this.renderFrame();
-    return moved || this.glints.length > 0;
+    return moved || this.glints.length > 0 || this.animations.length > 0;
   }
 
   setOptions(opts: Partial<ViewOptions>): void {
@@ -128,6 +132,7 @@ export class ItemView {
     this.displayRoot.add(item);
     if (this.mode === 'player') {
       this.mode = 'item';
+      this.placeBackdrop();
       this.resetView();
     } else {
       this.setOffset({ x: 0, y: 0 }); // a new item starts in the middle, at the user's angle and distance
@@ -152,8 +157,11 @@ export class ItemView {
     }
     this.clearItem();
     this.glints = glints;
+    // Minecraft's idle arm bob; a still player for those who ask their system for reduced motion
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.animations = [(t) => idlePose(player, t)];
     const enteringPlayer = this.mode !== 'player';
     this.mode = 'player';
+    if (enteringPlayer) this.placeBackdrop();
     if (this.guiLight !== 'side') {
       this.guiLight = 'side';
       this.setOptions({});
@@ -205,12 +213,23 @@ export class ItemView {
       disposeObject(this.backdropObject);
     }
     this.backdropObject = obj;
-    if (obj) {
-      this.backdrop.add(obj);
-      const sphere = new THREE.Box3().setFromObject(obj).getBoundingSphere(new THREE.Sphere());
-      this.backdropFar = sphere.center.length() + sphere.radius + CAMERA.maxDistance + 1;
-    }
+    if (obj) this.backdrop.add(obj);
+    this.placeBackdrop();
     this.loop?.invalidate(); // (dispose clears the scene after the loop is gone)
+  }
+
+  /**
+   * Puts the scene where the shown thing needs it (a player stands on its ground), turned to the uploader's facing
+   * (a player looks the way they did; for an item, the camera does), and fits the far plane to it.
+   */
+  private placeBackdrop(): void {
+    const obj = this.backdropObject;
+    if (!obj) return;
+    obj.position.y = sceneOffsetY(this.mode);
+    obj.rotation.y = sceneRotationY(this.mode, obj.userData.facing as number | undefined);
+    obj.updateMatrixWorld(true);
+    const sphere = new THREE.Box3().setFromObject(obj).getBoundingSphere(new THREE.Sphere());
+    this.backdropFar = sphere.center.length() + sphere.radius + CAMERA.maxDistance + 1;
   }
 
   private readonly onWheel = (e: WheelEvent): void => {
@@ -300,15 +319,19 @@ export class ItemView {
       disposeObject(old);
     }
     this.glints = [];
+    this.animations = [];
   }
 
   /**
-   * The backdrop first, with its own far plane, then (depth cleared) the item exactly as before: the item keeps its
-   * depth range (see render-config.ts) and is never hidden inside the build. Both share the camera's position,
-   * orbit and view offset.
+   * With a scene, the build and the item share one depth buffer and one projection: the camera's own (position, orbit,
+   * view offset, near plane) with the far plane pushed out to the build. The build's walls then hide the item where
+   * they are in front of it. Depth precision is set by the near plane, so the item's coplanar faces stay apart (see
+   * render-config.ts). Order: the build's solid faces, the item, then the build's translucent faces (glass, water),
+   * which don't write depth, so the item shows through them.
    */
   private renderFrame(): void {
-    if (!this.backdropObject) {
+    const build = this.backdropObject;
+    if (!build) {
       this.renderer.autoClear = true;
       this.renderer.render(this.scene, this.camera);
       return;
@@ -318,9 +341,13 @@ export class ItemView {
     this.backdropCamera.copy(this.camera);
     this.backdropCamera.far = this.backdropFar;
     this.backdropCamera.updateProjectionMatrix();
+    const layer = (name: string) => build.children.forEach((c) => (c.visible = c.name === name));
+    layer('scene-opaque');
     this.renderer.render(this.backdrop, this.backdropCamera);
-    this.renderer.clearDepth();
-    this.renderer.render(this.scene, this.camera);
+    this.renderer.render(this.scene, this.backdropCamera);
+    layer('scene-translucent');
+    this.renderer.render(this.backdrop, this.backdropCamera);
+    build.children.forEach((c) => (c.visible = true));
   }
 
   private resize(): void {

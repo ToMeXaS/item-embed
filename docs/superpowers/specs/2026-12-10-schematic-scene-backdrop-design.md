@@ -189,13 +189,22 @@ untinted, with one warning per block.
 - `scene/scene-backdrop.ts` decodes the wire into one `THREE.Group`: an opaque and a translucent mesh, both
   `MeshBasicMaterial` with vertex colours and `alphaTest: 0.1`.
   - Scale: one block = one world unit, the same size as the item's 16-unit model cube.
-  - Position: the origin block's centre is at the orbit centre.
+  - Position: the origin block's centre is at the orbit centre. In the player view the scene sits half a block lower,
+    so the player's feet stand on the origin block's floor (the ground, for a `//copy` made standing there) instead of
+    half a block into it (`sceneOffsetY`).
+  - Facing (added 2026-12-13): schematics don't record which way the uploader looked, so the plugin sends it
+    (`?facing=`, Minecraft yaw; the player's own by default, or a direction argument). The server stores it with
+    the scene and returns it with the mesh. The viewer turns the scene about the origin: in the player view the
+    player looks that way; in the item view the camera does (`sceneRotationY`).
   - The scene is aligned to world axes. It is not turned by the item's display transform.
-- `ItemView.setScene(group | null)` draws the scene in its own pass before the item: clear, draw the scene with a
-  far plane fitted to its bounds, clear depth, draw the item as today.
-  - The item's depth range is unchanged, so its coplanar-face handling still holds.
-  - The item is never hidden inside walls.
-  - The view offset and orbit apply to both passes, because they share the camera's projection and position.
+- `ItemView.setScene(group | null)` draws the scene and the item into one depth buffer, through one projection: the
+  camera's own, with the far plane pushed out to the scene's bounds.
+  - Order: the scene's solid faces, then the item, then the scene's translucent faces (no depth write), so the item
+    shows through glass and water.
+  - The scene's walls hide the item (or player) where they are in front of it. (Changed 2026-12-13; at first the
+    item was drawn on top after a depth clear, so it showed through walls.)
+  - The near plane is unchanged, and depth precision depends on it, so the item's coplanar-face handling still holds.
+  - The view offset and orbit apply to every pass, because they share the camera's projection and position.
 - Disposal follows `scene/dispose.ts`: the old scene is freed when the selection changes or the embed unloads.
 - Failures are posted as `mcr:error` with code `SCENE`, and the playground's console panel shows them. The item
   stays visible.

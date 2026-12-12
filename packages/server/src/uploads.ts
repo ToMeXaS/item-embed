@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import multipart from '@fastify/multipart';
 import { LayeredPack, listItems, parseManifest, parseSchematic, RenderError, SchemError, solidBlockCount, unknownBlockWarnings, type ItemManifest, type Pack } from '@mcr/core';
-import { SCENE_NAME, type SceneStore } from './scene-store';
+import { parseFacing, SCENE_NAME, type SceneStore } from './scene-store';
 import { PackLimitError } from '@mcr/core/node';
 import type { PackRegistry } from './registry';
 import { packFromUpload, type UploadStore } from './upload-store';
@@ -181,6 +181,8 @@ export async function registerUploadRoutes(app: FastifyInstance, registry: PackR
         const { id } = req.params as { id: string };
         const { name } = req.params as { name: string };
         if (!SCENE_NAME.test(name)) throw new UploadError(400, 'BAD_SCENE', 'scene names are lowercase letters, digits, "-" or "_" (at most 64)');
+        const facing = parseFacing((req.query as Record<string, unknown>).facing);
+        if (facing === null) throw new UploadError(400, 'BAD_SCENE', 'facing must be a number of degrees (Minecraft yaw: 0 south, 90 west, 180 north, 270 east)');
         if (!Buffer.isBuffer(req.body)) throw new UploadError(400, 'BAD_SCENE', 'send the .schem file as application/octet-stream');
         const bytes = new Uint8Array(req.body);
         if (bytes.length > maxSceneBytes) throw new UploadError(413, 'SCENE_TOO_LARGE', `the file is larger than ${maxSceneBytes} bytes`);
@@ -191,8 +193,20 @@ export async function registerUploadRoutes(app: FastifyInstance, registry: PackR
           if (e instanceof SchemError) throw new UploadError(e.code === 'SCENE_TOO_LARGE' ? 413 : 400, e.code, e.message);
           throw e;
         }
-        const info = scenes.save(id, name, bytes, { size: schem.size, blocks: solidBlockCount(schem) });
-        return { name, size: info.size, blocks: info.blocks, warnings: unknownBlockWarnings(registry.get(id), schem) };
+        const info = scenes.save(id, name, bytes, { size: schem.size, blocks: solidBlockCount(schem), ...(facing !== undefined ? { facing } : {}) });
+        return { name, size: info.size, blocks: info.blocks, ...(info.facing !== undefined ? { facing: info.facing } : {}), warnings: unknownBlockWarnings(registry.get(id), schem) };
+      } catch (e) {
+        return fail(reply, e);
+      }
+    });
+
+    // /itemembed scene delete <name>: the same token as uploading
+    app.delete('/api/packs/:id/scenes/:name', async (req, reply) => {
+      try {
+        authorize(req);
+        const { id, name } = req.params as { id: string; name: string };
+        if (!scenes.delete(id, name)) throw new UploadError(404, 'UNKNOWN_SCENE', `pack "${id}" has no scene "${name}"`);
+        return { name, deleted: true };
       } catch (e) {
         return fail(reply, e);
       }

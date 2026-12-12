@@ -6,6 +6,7 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
+import java.util.Locale
 
 /**
  * Uploads WorldEdit/FAWE schematics as playground scenes (PUT /api/packs/{packId}/scenes/{name}) and lists them.
@@ -21,13 +22,26 @@ class SceneUploader(
 ) {
     private val base = apiUrl.trimEnd('/')
 
-    fun upload(name: String, schem: ByteArray): UploadOutcome {
+    /** [facing]: the uploader's yaw (see [SceneFacing]), sent as ?facing= to the tenth of a degree; null sends none. */
+    fun upload(name: String, schem: ByteArray, facing: Float? = null): UploadOutcome {
         require(SchematicFiles.NAME.matches(name)) { "bad scene name \"$name\"" }
-        val request = HttpRequest.newBuilder(URI.create("$base/api/packs/$packId/scenes/$name"))
+        val query = facing?.let { "?facing=" + String.format(Locale.ROOT, "%.1f", it) }.orEmpty()
+        val request = HttpRequest.newBuilder(URI.create("$base/api/packs/$packId/scenes/$name$query"))
             .timeout(Duration.ofMinutes(2))
             .header("Authorization", "Bearer $token")
             .header("Content-Type", "application/octet-stream")
             .PUT(HttpRequest.BodyPublishers.ofByteArray(schem))
+            .build()
+        return sendWithRetries(http, request, sleep, retryDelaysMs)
+    }
+
+    /** Deletes a scene (DELETE /api/packs/{packId}/scenes/{name}); an unknown one comes back [UploadOutcome.Rejected]. */
+    fun delete(name: String): UploadOutcome {
+        require(SchematicFiles.NAME.matches(name)) { "bad scene name \"$name\"" }
+        val request = HttpRequest.newBuilder(URI.create("$base/api/packs/$packId/scenes/$name"))
+            .timeout(Duration.ofSeconds(30))
+            .header("Authorization", "Bearer $token")
+            .DELETE()
             .build()
         return sendWithRetries(http, request, sleep, retryDelaysMs)
     }

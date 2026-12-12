@@ -17,6 +17,8 @@ import { equipmentExists } from './equipment';
 import { armourSlotParts } from './armour-pieces';
 import { resolveEquipment } from './equippable';
 import { handTransform, headItemMatrix, heldItemMatrix } from './held';
+import { wornHeadSolids, type SpecialResult } from '../special';
+import { multiply, scaling, translation } from './mat4';
 
 export const PLAYER_SLOTS = ['helmet', 'chestplate', 'leggings', 'boots', 'mainhand', 'offhand'] as const;
 export type PlayerSlot = (typeof PLAYER_SLOTS)[number];
@@ -36,20 +38,27 @@ export interface PlayerMesh {
 
 const ARMOR_SLOTS: ArmorSlot[] = ['boots', 'leggings', 'chestplate', 'helmet'];
 /**
- * What a helmet-slot item shows: an explicit `equippable` with an asset (or for another slot) → the armour path;
- * a special model (skulls, player heads) → nothing, with a warning; `equippable{slot:head}` without an asset
- * (carved pumpkin) or a 3D (elements) item model → the item model on the head; anything else → the armour path
- * (vanilla table, naming convention).
+ * The game's model space at the head bone (blocks, y down, facing -z) in the player's (blocks, feet at 0, y up,
+ * facing +z): the neck joint 24 px up, then y and z turned around.
  */
-function helmetKind(pack: Pack, entry: SlotItem): { kind: 'armour' | 'head_item' } | { kind: 'special'; warnings: Warning[] } {
+const HEAD_BONE_TO_PLAYER = multiply(translation(0, 24 / 16, 0), scaling(1, -1, -1));
+
+/**
+ * What a helmet-slot item shows: an explicit `equippable` with an asset (or for another slot) → the armour path;
+ * a skull (head or player head special model) → the skull model, worn as CustomHeadLayer wears it; another special
+ * model → nothing, with a warning; `equippable{slot:head}` without an asset (carved pumpkin) or a 3D (elements) item
+ * model → the item model on the head; anything else → the armour path (vanilla table, naming convention).
+ */
+function helmetKind(pack: Pack, entry: SlotItem): { kind: 'armour' | 'head_item' } | { kind: 'skull'; parts: SpecialResult } | { kind: 'special'; warnings: Warning[] } {
   const eq = entry.components.equippable;
   if (eq && (eq.asset_id || stripNs(eq.slot) !== 'head')) return { kind: 'armour' };
   const { parts } = evaluateItem(pack, entry.item, { components: entry.components, display: 'head', use: 0 });
   const special = parts.find((p) => p.kind === 'placeholder' && p.reason === 'special');
   if (special && special.kind === 'placeholder') {
-    // worn skulls use Minecraft's CustomHeadLayer placement, which is not ported yet
+    const worn = special.special ? wornHeadSolids(special.special, entry.components, HEAD_BONE_TO_PLAYER) : undefined;
+    if (worn) return { kind: 'skull', parts: worn };
     const type = String(special.special?.type ?? 'unknown');
-    return { kind: 'special', warnings: [{ code: 'UNSUPPORTED_SPECIAL', message: `special model "${type}" is not supported on the head yet` }] };
+    return { kind: 'special', warnings: [{ code: 'UNSUPPORTED_SPECIAL', message: `special model "${type}" is not supported on the head` }] };
   }
   if (eq) return { kind: 'head_item' };
   const resolver = new ModelResolver(pack);
@@ -112,6 +121,13 @@ export function renderPlayer(pack: Pack, options: PlayerOptions): PlayerMesh {
       const head = helmetKind(pack, entry);
       if (head.kind === 'special') {
         warnings.push(...head.warnings.map((w) => ({ ...w, message: `helmet: ${w.message}` })));
+        continue;
+      }
+      if (head.kind === 'skull') {
+        warnings.push(...head.parts.warnings.map((w) => ({ ...w, message: `helmet: ${w.message}` })));
+        const quads = head.parts.solids.flat();
+        for (const id of new Set(quads.map((q) => q.texture))) texture(id); // into the atlas (a missing one warns)
+        pending.push({ name: 'helmet:skull:head', bone: 'head', quads, glint: false });
         continue;
       }
       if (head.kind === 'head_item') {

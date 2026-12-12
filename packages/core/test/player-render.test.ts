@@ -179,6 +179,8 @@ const EXTRA: Record<string, unknown> = {
   [`${A}test/textures/item/mask.png`]: makePng(2, 2, () => [90, 90, 90, 255]),
   // a special-model head (skull)
   [`${A}minecraft/items/skeleton_skull.json`]: { model: { type: 'minecraft:special', base: 'minecraft:item/generated', model: { type: 'minecraft:head', kind: 'skeleton' } } },
+  // a special model that isn't a head
+  [`${A}test/items/chest_hat.json`]: { model: { type: 'minecraft:special', base: 'minecraft:item/generated', model: { type: 'minecraft:chest', texture: 'minecraft:normal' } } },
 };
 const full = fixturePack({ ...FILES, ...EXTRA });
 
@@ -265,12 +267,52 @@ describe('renderPlayer head items', () => {
     expect(mesh.held).toEqual([]);
   });
 
-  it('special (skull) models in the helmet slot are skipped with a warning', () => {
+  it('a skull in the helmet slot is worn as the game\'s skull model, on the head bone', () => {
     const mesh = renderPlayer(full, { skin, slots: { helmet: { item: 'skeleton_skull', components: {} } } });
+    expect(helmetParts(mesh).map((p) => [p.name, p.bone])).toEqual([['helmet:skull:head', 'head']]);
+    expect(mesh.held).toEqual([]);
+    expect(mesh.warnings.map((w) => w.code)).not.toContain('UNSUPPORTED_SPECIAL');
+  });
+
+  it('other special models in the helmet slot are skipped with a warning', () => {
+    const mesh = renderPlayer(full, { skin, slots: { helmet: { item: 'test:chest_hat', components: {} } } });
     expect(helmetParts(mesh)).toEqual([]);
     expect(mesh.held).toEqual([]);
     expect(mesh.warnings.map((w) => w.code)).toEqual(['UNSUPPORTED_SPECIAL']);
     expect(mesh.warnings[0].message).toMatch(/^helmet: /);
+  });
+});
+
+describe.skipIf(!hasVanilla)('renderPlayer worn heads (vanilla, CustomHeadLayer)', () => {
+  const HEADS = ['skeleton_skull', 'wither_skeleton_skull', 'zombie_head', 'creeper_head', 'piglin_head', 'dragon_head', 'player_head'];
+  const v = hasVanilla ? vanillaPack() : undefined;
+  const steve = v ? decodePng(v.read('assets/minecraft/textures/entity/player/wide/steve.png')!) : undefined;
+  const wear = (item: string) => renderPlayer(v!, { skin: { image: steve!, slim: false }, slots: { helmet: { item, components: {} } } });
+  const bounds = (p: { quads: { positions: number[] }[] }) => {
+    const ax = [0, 1, 2].map((a) => p.quads.flatMap((q) => [0, 3, 6, 9].map((i) => q.positions[i + a])));
+    return ax.map((vals) => [Math.min(...vals), Math.max(...vals)].map((n) => Math.round(n * 1000) / 1000));
+  };
+
+  it('every vanilla head is worn without warnings', () => {
+    for (const item of HEADS) {
+      const mesh = wear(item);
+      expect(mesh.warnings, item).toEqual([]);
+      expect(mesh.parts.filter((p) => p.name === 'helmet:skull:head').map((p) => p.bone), item).toEqual(['head']);
+    }
+  });
+
+  it('a skull sits on the head 1.1875x the size: 9.5 px from the neck up, centred', () => {
+    const skull = wear('skeleton_skull').parts.find((p) => p.name === 'helmet:skull:head')!;
+    // (within the 0.01 px the coplanar pass may grow a face that shares a plane with another part)
+    const expected = [[-4.75, 4.75], [24, 33.5], [-4.75, 4.75]];
+    bounds(skull).forEach((axis, a) => axis.forEach((v, i) => expect(Math.abs(v - expected[a][i]), `axis ${a}`).toBeLessThanOrEqual(0.0101)));
+  });
+
+  it('the skull faces forward, like the player (+z): its face is the front, not the back', () => {
+    // skull_mob's 64x32 layout: face (north) at u 8-16, back (south) at u 24-32, both rows v 8-16
+    const skull = wear('skeleton_skull').parts.find((p) => p.name === 'helmet:skull:head')!;
+    const uMin = (nz: number) => Math.min(...skull.quads.find((q) => Math.round(q.normal[2]) === nz)!.uvs.filter((_, i) => i % 2 === 0));
+    expect(uMin(1)).toBeLessThan(uMin(-1));
   });
 });
 

@@ -224,7 +224,7 @@ export function buildApp({
       app.get('/api/scenes', async (req, reply) => {
         const { pack } = resolvePack(req.query as Record<string, unknown>);
         reply.header('cache-control', 'no-store');
-        return { pack: pack.id, scenes: scenes.list(pack.id).map(({ name, size, blocks }) => ({ name, size, blocks })) };
+        return { pack: pack.id, scenes: scenes.list(pack.id).map(({ name, size, blocks, facing }) => ({ name, size, blocks, ...(facing !== undefined ? { facing } : {}) })) };
       });
 
       app.get('/api/scenes/:name/mesh', async (req, reply) => {
@@ -232,12 +232,14 @@ export function buildApp({
         const { pack } = resolvePack(req.query as Record<string, unknown>);
         const info = scenes.info(pack.id, name);
         if (!info) return reply.status(404).send({ code: 'UNKNOWN_SCENE', message: `pack "${pack.id}" has no scene "${name}"` });
-        const key = canonicalKey({ renderer: rendererVersion, scene: name, file: info.hash, pack: pack.id, hash: pack.hash });
+        // the facing joins the key: re-uploading the same file facing another way must not answer the old mesh
+        const key = canonicalKey({ renderer: rendererVersion, scene: name, file: info.hash, pack: pack.id, hash: pack.hash, ...(info.facing !== undefined ? { facing: info.facing } : {}) });
         let entry = sceneCache.get(key);
         if (!entry) {
           let body: string;
           try {
-            body = JSON.stringify(toSceneWire(buildSceneMesh(pack, parseSchematic(scenes.read(pack.id, name)!), { maxQuads: maxSceneQuads })));
+            const wire = toSceneWire(buildSceneMesh(pack, parseSchematic(scenes.read(pack.id, name)!), { maxQuads: maxSceneQuads }));
+            body = JSON.stringify(info.facing !== undefined ? { ...wire, facing: info.facing } : wire);
           } catch (e) {
             if (e instanceof SceneTooComplexError) return reply.status(422).send({ code: 'SCENE_TOO_COMPLEX', message: e.message });
             // a scene stored earlier that today's parser refuses

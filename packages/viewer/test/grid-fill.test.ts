@@ -1,4 +1,16 @@
 import { describe, it, expect } from 'vitest';
+import { fittedRows } from '../src/api/grid-fill';
+
+describe('fittedRows (the inventory grows to fill its column, in whole rows of slots)', () => {
+  it('is as many whole 40 px rows as fit', () => {
+    expect(fittedRows(400, 40, 4)).toBe(10);
+    expect(fittedRows(439, 40, 4)).toBe(10); // never a half row
+  });
+  it('keeps a few rows even when squeezed', () => {
+    expect(fittedRows(60, 40, 4)).toBe(4);
+    expect(fittedRows(0, 40, 4)).toBe(4);
+  });
+});
 import { emptySlotCount } from '../src/api/grid-fill';
 
 describe('emptySlotCount', () => {

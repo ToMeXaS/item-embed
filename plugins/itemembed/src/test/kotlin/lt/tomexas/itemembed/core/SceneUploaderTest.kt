@@ -50,6 +50,29 @@ class SceneUploaderTest {
     }
 
     @Test
+    fun `sends the facing the scene was saved with, and none when there is none`() {
+        uploader().upload("spawn", byteArrayOf(1), facing = 90f)
+        assertEquals("facing=90.0", seen.last().query)
+        uploader().upload("spawn", byteArrayOf(1), facing = 271.25f)
+        assertEquals("facing=271.3", seen.last().query)
+        uploader().upload("spawn", byteArrayOf(1))
+        assertNull(seen.last().query)
+    }
+
+    @Test
+    fun `deletes a scene with the bearer token, and an unknown one is refused, not retried`() {
+        assertIs<UploadOutcome.Ok>(uploader().delete("spawn"))
+        val req = seen.single()
+        assertEquals("DELETE", req.method)
+        assertEquals("/api/packs/nexo/scenes/spawn", req.path)
+        assertEquals("Bearer tok-123", req.auth)
+        seen.clear()
+        statuses.addLast(404)
+        assertIs<UploadOutcome.Rejected>(uploader().delete("nope"))
+        assertEquals(1, seen.size)
+    }
+
+    @Test
     fun `refusals are not retried, server errors are`() {
         statuses.addLast(400)
         val refused = uploader().upload("spawn", byteArrayOf(1))

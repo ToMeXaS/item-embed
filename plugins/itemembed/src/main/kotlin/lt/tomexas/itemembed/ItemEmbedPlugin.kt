@@ -15,7 +15,11 @@ import lt.tomexas.itemembed.core.manifestJson
 import lt.tomexas.itemembed.nexo.NexoItemReader
 import lt.tomexas.itemembed.sync.Snapshot
 import lt.tomexas.itemembed.sync.SyncResult
+import lt.tomexas.itemembed.sync.SyncNotice
 import lt.tomexas.itemembed.sync.SyncService
+import lt.tomexas.itemembed.sync.syncNotice
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.plugin.ServicePriority
@@ -122,5 +126,21 @@ class ItemEmbedPlugin : JavaPlugin(), Listener {
             SyncResult.Status.REJECTED -> logger.severe("Upload refused: ${r.message}")
             SyncResult.Status.FAILED -> logger.warning("Upload failed: ${r.message}")
         }
+        tellAdmins(syncNotice(r, settings.packId))
+    }
+
+    /** Tells online players with itemembed.admin how a sync ended (manual or after Nexo regenerates its pack). */
+    private fun tellAdmins(notice: SyncNotice) {
+        val colour = when (notice.tone) {
+            SyncNotice.Tone.SUCCESS -> NamedTextColor.GREEN
+            SyncNotice.Tone.INFO -> NamedTextColor.GRAY
+            SyncNotice.Tone.ERROR -> NamedTextColor.RED
+        }
+        val message = Component.text("[ItemEmbed] ", NamedTextColor.DARK_AQUA).append(Component.text(notice.text, colour))
+        if (!isEnabled) return
+        // results come from the upload thread; players are messaged from the main thread
+        server.scheduler.runTask(this, Runnable {
+            server.onlinePlayers.filter { it.hasPermission("itemembed.admin") }.forEach { it.sendMessage(message) }
+        })
     }
 }
