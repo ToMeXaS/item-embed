@@ -154,14 +154,13 @@ function renderGrid() {
       return b;
     }),
   );
-  padGrid(grid, GRID_SLOT_PX);
-  syncGridScrollbar();
   const note = $('grid-note');
   if (matches.length > gridLimit) {
     note.replaceChildren(`Showing ${gridLimit} of ${matches.length}. `, moreButton());
   } else {
     note.textContent = items.length ? `${matches.length} shown` : '';
   }
+  fitGrid(); // after the note: its height counts
 }
 
 /** Moves the grid's selection to the edited target, without rebuilding the grid (and reloading its icons). */
@@ -188,18 +187,32 @@ function moreButton() {
 /** Creative-inventory scrollbar beside the grid; call after the grid's content changes. */
 const syncGridScrollbar = attachScrollbar($('grid'), $('grid-track'), $('grid-thumb'));
 
-/** Desktops (style.css): the inventory fills its column, in whole rows; elsewhere it shows 6 rows. */
+/**
+ * Desktops (style.css): the inventory fills its column with as many whole rows as fit between the grid's top and the
+ * column's bottom, less what sits below the grid (its note, the panel's edge). The panel then ends right under its
+ * note, and the sliver a whole row leaves over falls outside it. Elsewhere the grid shows 6 rows.
+ */
 const inventoryFillsColumn = matchMedia('(min-width: 901px) and (min-height: 620px)');
 const MIN_GRID_ROWS = 4;
+const column = $('grid').closest<HTMLElement>('.creative')!;
+const panel = $('grid').closest<HTMLElement>('.inventory')!;
 function fitGrid() {
-  const body = $('grid').parentElement!;
-  const rows = inventoryFillsColumn.matches ? fittedRows(body.clientHeight, GRID_SLOT_PX, MIN_GRID_ROWS) : 6;
-  body.style.setProperty('--grid-h', `${rows * GRID_SLOT_PX}px`);
+  const grid = $('grid');
+  let rows = 6;
+  if (inventoryFillsColumn.matches) {
+    const p = getComputedStyle(panel);
+    const note = $('grid-note');
+    const below = (note.offsetHeight ? note.offsetHeight + parseFloat(p.rowGap || '0') : 0)
+      + parseFloat(p.paddingBottom) + parseFloat(p.borderBottomWidth) + parseFloat(p.marginBottom);
+    rows = fittedRows(column.getBoundingClientRect().bottom - grid.getBoundingClientRect().top - below, GRID_SLOT_PX, MIN_GRID_ROWS);
+  }
+  grid.parentElement!.style.setProperty('--grid-h', `${rows * GRID_SLOT_PX}px`);
   // empty slots fill whole rows, and the number of columns follows the grid's width
-  padGrid($('grid'), GRID_SLOT_PX);
+  padGrid(grid, GRID_SLOT_PX);
   syncGridScrollbar();
 }
-new ResizeObserver(fitGrid).observe($('grid').parentElement!);
+// the column's size comes from the window (not from the grid), so this never feeds back into itself
+new ResizeObserver(fitGrid).observe(column);
 
 $('grid').addEventListener('click', (e) => {
   const button = (e.target as HTMLElement).closest('button[data-id]') as HTMLButtonElement | null;
@@ -234,7 +247,7 @@ $('search').addEventListener('input', () => {
 // ---------- the edited item / slot ----------
 function renderTarget() {
   const t = target();
-  $('picker-title').textContent = state.view === 'item' ? 'Item' : `${SLOT_LABELS[activeSlot]} slot`;
+  $('picker-title').textContent = state.view === 'item' ? 'Selected item' : `${SLOT_LABELS[activeSlot]} slot`;
   const variant = variants.get(entryOf(t));
   const named = names[t.item.includes(':') ? t.item : `minecraft:${t.item}`];
   $('picked-id').textContent = variant ? variant.label : named ? `${named} · ${t.item}` : t.item || 'Empty: pick an item below';

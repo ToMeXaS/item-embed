@@ -6,7 +6,7 @@ async function box(page: Page, selector: string) {
   return (await page.locator(selector).boundingBox())!;
 }
 
-for (const size of [{ width: 1366, height: 768 }, { width: 1440, height: 900 }, { width: 1920, height: 1080 }]) {
+for (const size of [{ width: 1280, height: 720 }, { width: 1366, height: 768 }, { width: 1440, height: 900 }, { width: 1920, height: 1080 }]) {
   test(`the playground fits the window, with the inventory filling its column (${size.width}x${size.height})`, async ({ page }) => {
     await page.setViewportSize(size);
     await page.goto('/api');
@@ -26,8 +26,17 @@ for (const size of [{ width: 1366, height: 768 }, { width: 1440, height: 900 }, 
     const stage = await box(page, '#stage-frame');
     expect(stage.height).toBeGreaterThan(size.height * 0.55);
 
-    // Item / Player are the inventory's tabs
+    // the panel ends just below its note: whole rows leave no empty band inside it
+    await expect(page.locator('#grid-note')).toContainText('Showing');
+    await page.waitForTimeout(100);
+    const note = await box(page, '#grid-note');
+    const panel = await box(page, '.inventory');
+    expect(panel.y + panel.height - (note.y + note.height), 'space below the note').toBeLessThanOrEqual(16);
+    expect(note.y - (grid.y + grid.height), 'space between the grid and its note').toBeLessThanOrEqual(16);
+
+    // Item / Player are the inventory's tabs, and the picked item's label doesn't repeat the tab
     await expect(page.locator('.creative-tabs [data-view="item"]')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#picker-title')).toHaveText('Selected item');
   });
 }
 
