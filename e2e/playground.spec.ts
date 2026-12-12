@@ -31,6 +31,23 @@ test('the preview starts loading at once, not after the item list', async ({ pag
   await expect(page.locator('#pack-status')).not.toContainText('Loading');
 });
 
+test('a pack chosen while the first item list is still loading is not overwritten by it', async ({ page }) => {
+  // vanilla's list (no ?pack=) is answered 4 s late: after the pack chosen meanwhile has shown its own
+  await page.route(/\/api\/items$/, async (route) => {
+    const response = await route.fetch();
+    await new Promise((r) => setTimeout(r, 4000));
+    await route.fulfill({ response });
+  });
+  const stale = page.waitForResponse(/\/api\/items$/);
+  await page.goto('/api');
+  await page.selectOption('#pack-select', 'fixtures');
+  await expect(page.locator('#grid button[data-id="zf:packed_cube"]')).toBeVisible({ timeout: 30_000 });
+  await stale;
+  await page.waitForTimeout(300);
+  await expect(page.locator('#grid button[data-id="zf:packed_cube"]')).toBeVisible();
+  await expect(page.locator('#pack-status')).toContainText('from this pack');
+});
+
 test('picking an item only moves the selection: the grid is not rebuilt', async ({ page }) => {
   await page.goto('/api');
   const buttons = page.locator('#grid button[data-id]');
@@ -189,14 +206,25 @@ test('an uploaded pack with an item manifest shows real names and embeds the rea
   });
   const manifest = { version: 1, items: [{ id: 'test:shiny', name: 'Shiny Gem', base: 'test:gem', components: '{enchantment_glint_override:true}' }] };
   const auth = { authorization: 'Bearer e2e-upload-token' };
-  expect((await request.put('/api/packs/uploads', { data: Buffer.from(zip), headers: { ...auth, 'content-type': 'application/zip' } })).status()).toBe(200);
-  expect((await request.put('/api/packs/uploads/manifest', { data: manifest, headers: auth })).status()).toBe(200);
+  // pack and manifest in one request: each browser project runs this test against the same server and pack, and a
+  // pack uploaded alone (by the other project, between two requests) would replace the pack without its manifest
+  const upload = await request.put('/api/packs/uploads', {
+    headers: auth,
+    multipart: {
+      pack: { name: 'pack.zip', mimeType: 'application/zip', buffer: Buffer.from(zip) },
+      manifest: { name: 'manifest.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(manifest)) },
+    },
+  });
+  expect(upload.status(), await upload.text()).toBe(200);
 
   await page.goto('/api');
   await page.selectOption('#pack-select', 'uploads');
   const slot = page.locator('#grid button[data-id="test:shiny"]');
   await expect(slot).toHaveAttribute('title', /Shiny Gem/);
   await page.fill('#search', 'shiny gem');
+  // the search re-renders the grid after a short pause: click once it has, or the click can land on the slot that
+  // takes the old position (test:gem)
+  await expect(page.locator('#grid-note')).toHaveText(/^\d+ shown$/);
   await slot.click();
   await expect(page.locator('#picked-id')).toContainText('Shiny Gem');
   await expect(page.locator('#snippet')).toContainText('item=test%3Ashiny');

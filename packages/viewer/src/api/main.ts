@@ -68,12 +68,16 @@ function setStatus(state: 'ok' | 'error' | 'loading' | '', text: string) {
 }
 
 // ---------- items ----------
+/** The latest item list asked for: an answer to an older one (another pack, chosen before it came) is dropped. */
+let itemsRequest = 0;
 async function loadItems(pickNew: boolean): Promise<void> {
   const q = packQuery(state);
+  const request = ++itemsRequest;
   setStatus('loading', 'Loading items…');
   try {
     const res = await fetch(`/api/items${q.toString() ? `?${q}` : ''}`);
     const body = await res.json();
+    if (request !== itemsRequest) return;
     variants = new Map();
     names = {};
     if (!res.ok) {
@@ -89,6 +93,7 @@ async function loadItems(pickNew: boolean): Promise<void> {
       if (pickNew && state.view === 'item') state.item.item = pickItemForPack(state.item.item, ids);
     }
   } catch {
+    if (request !== itemsRequest) return;
     items = [];
     variants = new Map();
     names = {};
@@ -498,7 +503,9 @@ function sendScene(): void {
 }
 
 /** Fills the Scene dropdown with the pack's scenes; a selection the pack no longer has falls back to none. */
+let scenesRequest = 0;
 async function loadScenes(): Promise<void> {
+  const request = ++scenesRequest;
   let list: { name: string }[] = [];
   try {
     const res = await fetch(`/api/scenes?${packQuery(state)}`);
@@ -506,6 +513,7 @@ async function loadScenes(): Promise<void> {
   } catch {
     // no scenes
   }
+  if (request !== scenesRequest) return; // another pack was chosen meanwhile
   const { names, selected } = sceneChoice(list, state.scene);
   const select = $<HTMLSelectElement>('scene-select');
   select.replaceChildren(new Option('None', ''), ...names.map((n) => new Option(n, n)));
