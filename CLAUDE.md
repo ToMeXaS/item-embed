@@ -42,6 +42,11 @@ Key ideas:
   2. Nexo furniture `placed`;
   3. the entity table (`entity-forms.ts`);
   4. the placed block from blockstates (`blockstate.ts`).
+- Low-end machines:
+  - The viewer renders on demand (`scene/frame-loop.ts`). A change must call the view's `invalidate`, or it won't
+    show until something else draws.
+  - After its first load, the playground changes the embed with `mcr:set` (`setMessage` in `api/embed-url.ts`) and
+    never reloads the iframe.
 - In the viewer, the camera always orbits the item's centre. Moving (shift+drag or right-drag) and zoom-to-cursor
   shift the camera's view offset (`scene/view-offset.ts`), never the orbit point.
 

@@ -18,6 +18,19 @@ test('picking an item from the inventory grid updates the preview and the embed 
   await expect(page.locator('#log li', { hasText: '"type":"mcr:ready"' })).toHaveCount(1);
 });
 
+test('the preview starts loading at once, not after the item list', async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  await page.route('**/api/items*', async (route) => {
+    await held; // the item list (and its 240 icons) take as long as the test likes
+    await route.continue();
+  });
+  await page.goto('/api');
+  await expect(page.locator('#log')).toContainText('"type":"mcr:loaded","item":"minecraft:diamond_sword"', { timeout: 30_000 });
+  release();
+  await expect(page.locator('#pack-status')).not.toContainText('Loading');
+});
+
 test('picking an item only moves the selection: the grid is not rebuilt', async ({ page }) => {
   await page.goto('/api');
   const buttons = page.locator('#grid button[data-id]');

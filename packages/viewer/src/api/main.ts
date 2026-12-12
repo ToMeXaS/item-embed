@@ -574,6 +574,9 @@ window.addEventListener('message', (event) => {
 async function init() {
   $('quick-snippet').textContent = `<iframe src="${origin}/embed/?item=diamond_sword" width="400" height="400" style="border:0"></iframe>`;
   renderSlotTabs();
+  // the preview loads alongside the item list, not after it; what the list changes (a linked pack, its first item)
+  // reaches the embed as an mcr:set once it is ready
+  update();
   let packs = ['vanilla'];
   try {
     packs = ((await (await fetch('/api/packs')).json()) as { packs: string[] }).packs;
