@@ -18,6 +18,18 @@ test('picking an item from the inventory grid updates the preview and the embed 
   await expect(page.locator('#log li', { hasText: '"type":"mcr:ready"' })).toHaveCount(1);
 });
 
+test('picking an item only moves the selection: the grid is not rebuilt', async ({ page }) => {
+  await page.goto('/api');
+  const buttons = page.locator('#grid button[data-id]');
+  await buttons.nth(40).waitFor();
+  // tag a slot element: a rebuilt grid would have a fresh one without the tag
+  await buttons.nth(3).evaluate((b) => ((b as any).kept = true));
+  await buttons.nth(40).click();
+  await expect(buttons.nth(40)).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#grid button[aria-selected="true"]')).toHaveCount(1);
+  expect(await buttons.nth(3).evaluate((b) => (b as any).kept === true)).toBe(true);
+});
+
 test('a link can choose the pack, and choosing one updates the link', async ({ page }) => {
   await page.goto('/api?pack=fixtures');
   await expect(page.locator('#pack-select')).toHaveValue('fixtures');

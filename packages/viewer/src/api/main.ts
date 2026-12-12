@@ -158,6 +158,15 @@ function renderGrid() {
   }
 }
 
+/** Moves the grid's selection to the edited target, without rebuilding the grid (and reloading its icons). */
+function markSelected() {
+  const selected = entryOf(target());
+  $('grid').querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => {
+    const on = b.dataset.id === selected;
+    if ((b.getAttribute('aria-selected') === 'true') !== on) b.setAttribute('aria-selected', String(on));
+  });
+}
+
 function moreButton() {
   const b = document.createElement('button');
   b.type = 'button';
@@ -194,7 +203,7 @@ $('grid').addEventListener('click', (e) => {
   } else if (wasVariant) {
     t.advanced = null; // leaving a variant: drop its custom_model_data
   }
-  renderGrid();
+  markSelected();
   renderTarget();
   renderSlotTabs();
   update();
