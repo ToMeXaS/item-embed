@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Vec3 } from '@mcr/core';
 
@@ -65,6 +65,15 @@ export class SceneStore {
       .map((f) => this.info(pack, f.slice(0, -'.json'.length)))
       .filter((s): s is SceneInfo => !!s)
       .sort((a, b) => (a.name < b.name ? -1 : 1));
+  }
+
+  /** Removes a scene's files; false when there was no such scene. */
+  delete(pack: string, name: string): boolean {
+    if (!this.info(pack, name)) return false;
+    // the description first: without it the scene is no longer listed, even if removing the file then fails
+    rmSync(join(this.dir(pack), `${name}.json`), { force: true });
+    rmSync(join(this.dir(pack), `${name}.schem`), { force: true });
+    return true;
   }
 
   read(pack: string, name: string): Uint8Array | undefined {

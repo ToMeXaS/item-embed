@@ -153,6 +153,39 @@ describe('GET /api/scenes and /api/scenes/:name/mesh', () => {
   });
 });
 
+describe('DELETE /api/packs/:id/scenes/:name', () => {
+  const del = (app: ReturnType<typeof setupScenes>['app'], name: string, auth: string | null = TOKEN) =>
+    app.inject({ method: 'DELETE', url: `/api/packs/srv/scenes/${name}`, headers: auth ? { authorization: `Bearer ${auth}` } : {} });
+
+  it('removes the scene: no longer listed, its mesh gone, its files gone', async () => {
+    const { app, put, scenes } = setupScenes();
+    await put('spawn', floor);
+    await put('arena', floor);
+    expect((await app.inject('/api/scenes/spawn/mesh?pack=srv')).statusCode).toBe(200); // cached now
+    const res = await del(app, 'spawn');
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ name: 'spawn', deleted: true });
+    expect(scenes.list('srv').map((s) => s.name)).toEqual(['arena']);
+    expect(scenes.read('srv', 'spawn')).toBeUndefined();
+    expect((await app.inject('/api/scenes/spawn/mesh?pack=srv')).statusCode).toBe(404);
+  });
+
+  it('needs the pack token', async () => {
+    const { app, put, scenes } = setupScenes();
+    await put('spawn', floor);
+    expect((await del(app, 'spawn', null)).statusCode).toBe(401);
+    expect((await del(app, 'spawn', 'nope')).statusCode).toBe(403);
+    expect(scenes.list('srv').map((s) => s.name)).toEqual(['spawn']);
+  });
+
+  it('says so for a scene that does not exist', async () => {
+    const { app } = setupScenes();
+    const res = await del(app, 'nope');
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toMatchObject({ code: 'UNKNOWN_SCENE' });
+  });
+});
+
 describe('scene facing (the way the uploader was looking, Minecraft yaw: 0 south, 90 west, 180 north, 270 east)', () => {
   it('is stored with the scene, listed, and sent with its mesh', async () => {
     const { app, put } = setupScenes();

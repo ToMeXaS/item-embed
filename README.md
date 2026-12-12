@@ -89,6 +89,8 @@ view the camera does). Stand facing the build when you run the command. To choos
 - `PUT /api/packs/<id>/scenes/<name>[?facing=<degrees>]` — the `.schem` file (`application/octet-stream`), with the
   pack's upload token. At most 20 MiB and 256 blocks per side. `facing` is Minecraft yaw: 0 south, 90 west,
   180 north, 270 east.
+- `DELETE /api/packs/<id>/scenes/<name>` — removes a scene, with the pack's upload token (`UNKNOWN_SCENE` if there
+  is none). In game: `/itemembed scene delete <name>`.
 - `GET /api/scenes?pack=<id>` — `{ pack, scenes: [{ name, size, blocks, facing? }] }`.
 - `GET /api/scenes/<name>/mesh?pack=<id>` — the scene mesh (gzip/br, ETag).
 

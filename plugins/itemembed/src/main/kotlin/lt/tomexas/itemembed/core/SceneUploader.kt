@@ -35,6 +35,17 @@ class SceneUploader(
         return sendWithRetries(http, request, sleep, retryDelaysMs)
     }
 
+    /** Deletes a scene (DELETE /api/packs/{packId}/scenes/{name}); an unknown one comes back [UploadOutcome.Rejected]. */
+    fun delete(name: String): UploadOutcome {
+        require(SchematicFiles.NAME.matches(name)) { "bad scene name \"$name\"" }
+        val request = HttpRequest.newBuilder(URI.create("$base/api/packs/$packId/scenes/$name"))
+            .timeout(Duration.ofSeconds(30))
+            .header("Authorization", "Bearer $token")
+            .DELETE()
+            .build()
+        return sendWithRetries(http, request, sleep, retryDelaysMs)
+    }
+
     /** The pack's scene names, or null when the API cannot be reached or refuses. */
     fun list(): List<String>? = try {
         val request = HttpRequest.newBuilder(URI.create("$base/api/scenes?pack=${URLEncoder.encode(packId, Charsets.UTF_8)}"))

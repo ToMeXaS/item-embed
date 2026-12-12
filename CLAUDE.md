@@ -30,6 +30,7 @@ Paper plugin that keeps the API in sync with a server's Nexo items. Read `README
   - It also serves icon PNGs to other plugins.
   - `/itemembed scene upload <name> [facing]` uploads `<name>.schem` from the FAWE/WorldEdit schematics folders,
     with the uploader's facing (yaw) by default; the viewer turns the scene by it (`sceneRotationY`).
+    `/itemembed scene delete <name>` removes one (`DELETE /api/packs/<id>/scenes/<name>`, same token).
   - `src/.../core/` is pure and unit-tested; the rest is Bukkit glue.
 - **`scripts/`**: Node and Java scripts that download the client (`fetch-vanilla`) and extract data by running the
   game's own code: `creative-order`, `entity-models`, `block-data`. Re-run them after a Minecraft version bump.

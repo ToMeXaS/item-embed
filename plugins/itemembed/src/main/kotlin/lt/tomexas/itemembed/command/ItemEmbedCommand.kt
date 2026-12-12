@@ -18,7 +18,7 @@ import java.io.File
 import java.time.Duration
 import java.time.Instant
 
-/** /itemembed sync | status | scene upload <name> [facing] | scene list */
+/** /itemembed sync | status | scene upload <name> [facing] | scene delete <name> | scene list */
 class ItemEmbedCommand(
     private val config: () -> ItemEmbedConfig,
     private val sync: () -> SyncService?,
@@ -27,6 +27,8 @@ class ItemEmbedCommand(
     private val async: (() -> Unit) -> Unit,
 ) : TabExecutor {
     private val subcommands = listOf("sync", "status", "scene")
+    /** The API's scene names as last listed, for tab-completing scene delete (set off the main thread). */
+    @Volatile private var knownScenes: List<String> = emptyList()
 
     override fun onCommand(sender: CommandSender, command: Command, label: String, args: Array<out String>): Boolean {
         when (args.firstOrNull()?.lowercase()) {
@@ -110,10 +112,28 @@ class ItemEmbedCommand(
                     sender.sendMessage(message)
                 }
             }
+            "delete" -> {
+                val name = args.getOrNull(1)?.lowercase()
+                    ?: return sender.sendMessage(Component.text("Usage: /$label scene delete <name>", NamedTextColor.RED))
+                if (uploader == null) return sender.sendMessage(Component.text("Uploads are off: ${config().disabledReason}", NamedTextColor.RED))
+                if (!SchematicFiles.NAME.matches(name)) {
+                    return sender.sendMessage(Component.text("Scene names are lowercase letters, digits, '-' or '_' (at most 64).", NamedTextColor.RED))
+                }
+                async {
+                    val message = when (val r = uploader.delete(name)) {
+                        is UploadOutcome.Ok -> Component.text("Scene $name deleted.", NamedTextColor.GREEN)
+                        is UploadOutcome.Rejected -> Component.text("Scene $name not deleted (${r.status}): ${r.message}", NamedTextColor.RED)
+                        is UploadOutcome.Failed -> Component.text("Scene $name delete failed: ${r.reason}", NamedTextColor.RED)
+                    }
+                    knownScenes = knownScenes - name
+                    sender.sendMessage(message)
+                }
+            }
             "list" -> {
                 if (uploader == null) return sender.sendMessage(Component.text("Uploads are off: ${config().disabledReason}", NamedTextColor.RED))
                 async {
                     val names = uploader.list()
+                    if (names != null) knownScenes = names
                     sender.sendMessage(
                         when {
                             names == null -> Component.text("Could not reach ${config().apiUrl}.", NamedTextColor.RED)
@@ -123,7 +143,7 @@ class ItemEmbedCommand(
                     )
                 }
             }
-            else -> sender.sendMessage(Component.text("Usage: /$label scene <upload <name>|list>", NamedTextColor.RED))
+            else -> sender.sendMessage(Component.text("Usage: /$label scene <upload <name>|delete <name>|list>", NamedTextColor.RED))
         }
     }
 
@@ -131,8 +151,13 @@ class ItemEmbedCommand(
         val last = args.lastOrNull()?.lowercase().orEmpty()
         val options = when {
             args.size == 1 -> subcommands
-            args.size == 2 && args[0].equals("scene", true) -> listOf("upload", "list")
+            args.size == 2 && args[0].equals("scene", true) -> listOf("upload", "delete", "list")
             args.size == 3 && args[0].equals("scene", true) && args[1].equals("upload", true) -> SchematicFiles.names(schematicDirs())
+            args.size == 3 && args[0].equals("scene", true) && args[1].equals("delete", true) -> {
+                // the API's scenes: the last listing now (completion can't wait on the network), refreshed for next time
+                scenes()?.let { uploader -> async { uploader.list()?.let { knownScenes = it } } }
+                knownScenes
+            }
             args.size == 4 && args[0].equals("scene", true) && args[1].equals("upload", true) -> SceneFacing.OPTIONS
             else -> emptyList()
         }

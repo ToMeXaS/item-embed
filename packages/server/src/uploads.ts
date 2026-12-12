@@ -199,5 +199,17 @@ export async function registerUploadRoutes(app: FastifyInstance, registry: PackR
         return fail(reply, e);
       }
     });
+
+    // /itemembed scene delete <name>: the same token as uploading
+    app.delete('/api/packs/:id/scenes/:name', async (req, reply) => {
+      try {
+        authorize(req);
+        const { id, name } = req.params as { id: string; name: string };
+        if (!scenes.delete(id, name)) throw new UploadError(404, 'UNKNOWN_SCENE', `pack "${id}" has no scene "${name}"`);
+        return { name, deleted: true };
+      } catch (e) {
+        return fail(reply, e);
+      }
+    });
   }
 }
