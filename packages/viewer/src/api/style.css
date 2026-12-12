@@ -227,11 +227,25 @@ details.inline > summary { font-weight: 400; }
 .ref-body h2 { font-size: 1.2rem; margin: 0 0 10px; }
 .ref-body section { margin-bottom: 40px; scroll-margin-top: 16px; }
 .ref-body p { max-width: 70ch; }
-.ref-body pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; white-space: pre-wrap; word-break: break-all; }
+/* Code examples keep their lines (a word broken in two reads as two words); a long line scrolls instead. */
+.ref-body pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; white-space: pre; overflow-x: auto; }
+:not(pre) > code { padding: 0.05em 0.3em; border-radius: 4px; background: var(--code-bg); }
+.ref-body pre code, .code pre code { padding: 0; background: none; }
+/* How to use: numbered steps as a row of cards, then a tip about the preview's controls. */
+.steps { list-style: none; counter-reset: step; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.steps li { counter-increment: step; position: relative; padding: 14px 16px 16px 56px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.steps li::before { content: counter(step); position: absolute; left: 16px; top: 14px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.steps strong { display: block; margin-bottom: 2px; }
+.ref-body .tip { max-width: none; }
+.tip { padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; }
+kbd { font: 700 0.82em var(--mono); padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--panel); }
 table { width: 100%; border-collapse: collapse; font-size: 0.94rem; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); }
 th { color: var(--muted); font-weight: 700; font-size: 0.86rem; }
-td code { overflow-wrap: anywhere; }
+/* names and values in tables stay whole: a cell breaks between them, never inside one */
+td code { white-space: nowrap; }
+.params td:first-child, .params td:last-child, .messages td:first-child { width: 1%; }
+.params td:last-child { white-space: nowrap; }
 
 /* Small screens: preview first, controls below */
 @media (max-width: 900px) {
@@ -240,7 +254,30 @@ td code { overflow-wrap: anywhere; }
   .stage-frame { aspect-ratio: 1 / 1; max-height: 70vh; }
   .topbar { padding: 16px 16px 4px; }
   .brand p { display: none; }
-  .reference { grid-template-columns: 1fr; padding: 24px 16px 60px; }
-  .toc { position: static; grid-auto-flow: column; overflow-x: auto; padding-bottom: 4px; white-space: nowrap; }
+  .reference { grid-template-columns: minmax(0, 1fr); padding: 24px 16px 60px; } /* minmax: a long code line scrolls, not the page */
+  /* the section menu wraps into rows of chips: every link visible, nothing cut off at the edge */
+  .toc { position: static; display: flex; flex-wrap: wrap; gap: 6px; }
+  .toc a { padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); font-size: 0.85rem; }
   .slot-tabs { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* Phones */
+@media (max-width: 640px) {
+  .brand { gap: 10px; }
+  .brand h1 { font-size: 1.12rem; white-space: nowrap; }
+  .topbar { gap: 8px; }
+  .topnav { gap: 8px; }
+  .topnav a { font-size: 0.88rem; white-space: nowrap; }
+  /* the preview's actions as an even 2 x 2 grid instead of a ragged wrap */
+  .toolbar-actions { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  /* tables become one block per row: the name, its values, then its default */
+  .ref-body table, .ref-body tbody, .ref-body tr, .ref-body td { display: block; width: auto; }
+  .ref-body thead { display: none; }
+  .ref-body tr { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .ref-body tr:last-child { border-bottom: 0; }
+  .ref-body td { padding: 2px 0; border: 0; }
+  .ref-body td:first-child { padding-bottom: 4px; }
+  .ref-body td code { white-space: normal; }
+  .ref-body td:first-child code { white-space: nowrap; font-weight: 600; }
+  .params td:last-child::before { content: 'Default: '; color: var(--muted); font-size: 0.88rem; }
 }

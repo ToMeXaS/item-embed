@@ -20,7 +20,7 @@
       </div>
     </div>
     <nav class="topnav" aria-label="Page">
-      <a href="#reference">Reference</a>
+      <a href="#how-to-use">How to use</a>
       <button id="theme" class="icon-button" type="button" aria-label="Switch to dark theme" title="Switch theme">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z"/></svg>
       </button>
@@ -160,8 +160,8 @@
   </main>
 
   <div class="reference" id="reference">
-    <nav class="toc" aria-label="Reference">
-      <a href="#quick-start">Quick start</a>
+    <nav class="toc" aria-label="How to use">
+      <a href="#how-to-use">How to use</a>
       <a href="#parameters">URL parameters</a>
       <a href="#packs">Packs</a>
       <a href="#player">Player view</a>
@@ -170,15 +170,22 @@
       <a href="#notes">Good to know</a>
     </nav>
     <div class="ref-body">
-      <section id="quick-start">
-        <h2>Quick start</h2>
-        <p>Paste an iframe anywhere. Everything is configured with URL parameters; the playground above writes them for you.</p>
+      <section id="how-to-use">
+        <h2>How to use</h2>
+        <ol class="steps">
+          <li><strong>Pick what to show.</strong> Choose an item from the inventory above, or switch to <em>Player</em> to dress a player in armour. <em>Item options</em> adds an enchantment glint, dye, armour trims, wear and more.</li>
+          <li><strong>Copy the embed code.</strong> Press the copy button on the preview, or open <em>Embed code</em> to see it first.</li>
+          <li><strong>Paste it into your page.</strong> It is a plain iframe, so it works on any website: no script or account needed.</li>
+        </ol>
+        <p class="tip"><strong>In the preview:</strong> drag to rotate, scroll to zoom, <kbd>Shift</kbd>&nbsp;+&nbsp;drag (or right-drag) to move the item. <em>Reset view</em> puts it back and <em>Save PNG</em> downloads a picture.</p>
+        <p>The smallest embed is one line. Every option is a URL parameter (below), and the playground writes them for you.</p>
         <pre><code id="quick-snippet"></code></pre>
       </section>
 
       <section id="parameters">
         <h2>URL parameters</h2>
-        <table>
+        <p>Only <code>item</code> is required; leave the rest out for their defaults.</p>
+        <table class="params">
           <thead><tr><th>Param</th><th>Values</th><th>Default</th></tr></thead>
           <tbody>
             <tr><td><code>item</code></td><td>Item id, namespace optional: <code>diamond_sword</code>, <code>nexo:sofa</code></td><td>required</td></tr>
@@ -216,7 +223,7 @@
       <section id="player">
         <h2>Player view</h2>
         <p><code>/embed/?view=player</code> shows a player wearing armour and holding items. It uses the same messages as the item view, and <code>mcr:set</code> accepts these fields too.</p>
-        <table>
+        <table class="params">
           <thead><tr><th>Param</th><th>Values</th><th>Default</th></tr></thead>
           <tbody>
             <tr><td><code>skin</code></td><td>Minecraft username, UUID, or a skin URL on an allowed host (<code>textures.minecraft.net</code> by default)</td><td>Steve or Alex</td></tr>
@@ -231,25 +238,29 @@
 
       <section id="to-embed">
         <h2>Messages to the embed</h2>
-        <table>
-          <thead><tr><th>Message</th><th>What it does</th></tr></thead>
+        <p>Your page can change the embed without reloading it, with <code>postMessage</code>:</p>
+        <pre><code>const embed = document.querySelector('iframe').contentWindow;
+embed.postMessage({ type: 'mcr:set', item: 'netherite_sword' }, '*');</code></pre>
+        <table class="messages">
+          <thead><tr><th>Message <code>type</code></th><th>What it does</th></tr></thead>
           <tbody>
-            <tr><td><code>{ type: 'mcr:set', … }</code></td><td>Changes what is shown without reloading the iframe. Accepts any URL parameter above.</td></tr>
-            <tr><td><code>{ type: 'mcr:resetView' }</code></td><td>Puts the camera back.</td></tr>
-            <tr><td><code>{ type: 'mcr:screenshot', id?, size? }</code></td><td>Replies with <code>mcr:screenshot</code> and a PNG data URL (square <code>size</code> px if given, max 2048).</td></tr>
+            <tr><td><code>mcr:set</code></td><td>Changes what is shown. Takes any URL parameter above as a field; fields you leave out keep their value.</td></tr>
+            <tr><td><code>mcr:resetView</code></td><td>Puts the camera back.</td></tr>
+            <tr><td><code>mcr:screenshot</code></td><td>Replies with <code>mcr:screenshot</code> and a PNG data URL. Optional fields: <code>id</code> (sent back), <code>size</code> (a square image of that many pixels, max 2048).</td></tr>
           </tbody>
         </table>
       </section>
 
       <section id="from-embed">
         <h2>Messages from the embed</h2>
-        <table>
-          <thead><tr><th>Message</th><th>When</th></tr></thead>
+        <p>Listen with <code>window.addEventListener('message', …)</code> and check <code>event.data.type</code>.</p>
+        <table class="messages">
+          <thead><tr><th>Message <code>type</code></th><th>When, and its fields</th></tr></thead>
           <tbody>
-            <tr><td><code>{ type: 'mcr:ready' }</code></td><td>The embed is listening.</td></tr>
-            <tr><td><code>{ type: 'mcr:loaded', item, resolvedModels, warnings }</code></td><td>An item or player finished loading.</td></tr>
-            <tr><td><code>{ type: 'mcr:error', code, message }</code></td><td>Loading failed, for example <code>UNKNOWN_ITEM</code> or <code>PACK_NOT_FOUND</code>.</td></tr>
-            <tr><td><code>{ type: 'mcr:screenshot', id, dataUrl }</code></td><td>Reply to <code>mcr:screenshot</code>.</td></tr>
+            <tr><td><code>mcr:ready</code></td><td>The embed is listening for messages.</td></tr>
+            <tr><td><code>mcr:loaded</code></td><td>An item or player finished loading: <code>item</code>, <code>resolvedModels</code>, <code>warnings</code>.</td></tr>
+            <tr><td><code>mcr:error</code></td><td>Loading failed: <code>code</code> (for example <code>UNKNOWN_ITEM</code> or <code>PACK_NOT_FOUND</code>) and <code>message</code>.</td></tr>
+            <tr><td><code>mcr:screenshot</code></td><td>The reply to <code>mcr:screenshot</code>: <code>id</code> and <code>dataUrl</code>.</td></tr>
           </tbody>
         </table>
       </section>
