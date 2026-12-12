@@ -137,10 +137,13 @@ input.mc-field::-webkit-search-cancel-button { filter: grayscale(1); }
 .creative-tabs { display: flex; gap: 4px; padding: 0 8px; }
 .creative-tabs button { position: relative; padding: 7px 20px 6px; border: 2px solid var(--mc-outline); border-bottom: 0; border-radius: 4px 4px 0 0; color: var(--mc-text); background: var(--mc-thumb-off); box-shadow: inset 3px 3px 0 var(--mc-thumb-off-hi), inset -3px 0 0 var(--mc-thumb-off-lo); font-size: 0.95rem; transform: translateY(4px); }
 .creative-tabs button:hover { background: var(--mc-slot-hover); }
+/* Stacking, as in Minecraft: unselected tabs behind the panel (its outline runs across their bottoms), the selected
+   tab in front of it. */
+.creative .inventory { position: relative; z-index: 1; }
 /* The selected tab joins the panel as in Minecraft: its outline runs down onto the panel's outline (2 px, the panel's
    margin) and stops there, and a strip under it covers the panel's 3 px top highlight, carrying the tab's own left
    highlight down into the panel, so tab and panel read as one shape. */
-.creative-tabs button[aria-selected='true'] { z-index: 1; background: var(--mc-panel); box-shadow: inset 3px 3px 0 var(--mc-hi), inset -3px 0 0 var(--mc-edge); padding-bottom: 9px; margin-bottom: -2px; transform: none; }
+.creative-tabs button[aria-selected='true'] { z-index: 2; background: var(--mc-panel); box-shadow: inset 3px 3px 0 var(--mc-hi), inset -3px 0 0 var(--mc-edge); padding-bottom: 9px; margin-bottom: -2px; transform: none; }
 .creative-tabs button[aria-selected='true']::after { content: ''; position: absolute; left: 0; right: 0; bottom: -3px; height: 3px; background: var(--mc-panel); box-shadow: inset 3px 0 0 var(--mc-hi); }
 .creative-tabs button:focus-visible { outline-offset: -5px; }
 /* inside the panel: Minecraft text colour, sunken fields like the search box */

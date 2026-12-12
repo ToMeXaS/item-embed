@@ -81,6 +81,16 @@ test('the selected creative tab joins the panel: same colour, its outline ending
     }, view);
     expect(Math.abs(join.tabBottom - join.panelTop), `${view}: the tab's outline stops at the panel's`).toBeLessThan(0.5);
     expect(join.tabColour, view).toBe(join.panelColour);
+
+    // the other (unselected) tab sits behind the panel: the panel's edge runs across its bottom
+    const other = view === 'item' ? 'player' : 'item';
+    const onTop = await page.evaluate((o) => {
+      const t = document.querySelector(`.creative-tabs [data-view="${o}"]`)!.getBoundingClientRect();
+      const panelTop = document.querySelector('.inventory')!.getBoundingClientRect().top;
+      const hit = document.elementFromPoint(t.left + t.width / 2, panelTop + 1)!;
+      return hit.closest('.inventory') ? 'panel' : hit.closest('.creative-tabs') ? 'tab' : hit.tagName;
+    }, other);
+    expect(onTop, `${other} tab is behind the panel`).toBe('panel');
   }
 });
 
