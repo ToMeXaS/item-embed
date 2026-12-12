@@ -150,9 +150,16 @@
           <button type="button" role="radio" data-bg="dark" aria-checked="false" title="Dark"></button>
           <button type="button" role="radio" data-bg="light" aria-checked="false" title="Light"></button>
         </div>
-        <label class="scene-pick" id="scene-pick" hidden>Scene
-          <select id="scene-select"><option value="">None</option></select>
-        </label>
+        <!-- the scene behind the preview: a build uploaded from the server (playground only) -->
+        <div class="scene-picker" id="scene-pick" hidden>
+          <button type="button" id="scene-button" class="scene-button" aria-haspopup="listbox" aria-expanded="false" aria-controls="scene-list" aria-labelledby="scene-caption scene-name">
+            <svg class="scene-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20l6-10 4 6 3-4 5 8z"/><circle cx="16" cy="6" r="2"/></svg>
+            <span class="scene-caption" id="scene-caption">Scene</span>
+            <span class="scene-name" id="scene-name">None</span>
+            <svg class="pack-chevron" viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 6.5l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <ul id="scene-list" class="pack-list scene-list" role="listbox" aria-label="Scenes" hidden></ul>
+        </div>
         <div class="toolbar-actions">
           <button id="options-toggle" type="button" aria-expanded="false" aria-controls="options-group">Item options <span class="badge" id="options-count" hidden></span></button>
           <button id="embed-toggle" type="button" aria-expanded="false" aria-controls="embed-popover">Embed code</button>

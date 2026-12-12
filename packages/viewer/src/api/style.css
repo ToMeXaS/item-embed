@@ -279,8 +279,18 @@ details.inline > summary { font-weight: 400; }
 .swatches [data-bg='sky'] { background: linear-gradient(#7ea7ff, #e9f1ff); }
 .swatches [data-bg='dark'] { background: #1c2226; }
 .swatches [data-bg='light'] { background: #f4f6f7; }
-.scene-pick { display: inline-flex; align-items: center; gap: 6px; }
-.scene-pick[hidden] { display: none; }
+/* The scene picker: a toolbar button (a landscape, "Scene", the chosen one) opening the pack picker's kind of list,
+   upwards, since the toolbar sits at the bottom of the preview. Tinted while a scene is shown. */
+.scene-picker { position: relative; }
+.scene-button { display: inline-flex; align-items: center; gap: 8px; max-width: 260px; }
+.scene-button .scene-icon { flex: none; color: var(--muted); }
+.scene-caption { color: var(--muted); }
+.scene-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scene-button .pack-chevron { color: var(--muted); }
+.scene-button[aria-expanded='true'] .pack-chevron { transform: rotate(180deg); }
+.scene-button.active { background: var(--accent-soft); border-color: var(--accent); }
+.scene-button.active .scene-icon { color: var(--accent); }
+.scene-list { top: auto; bottom: calc(100% + 6px); right: auto; width: max-content; min-width: 240px; max-width: min(360px, 80vw); max-height: 320px; overflow-y: auto; }
 
 .code { border: 1px solid var(--line); border-radius: var(--radius); background: var(--code-bg); overflow: hidden; }
 .code-head { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px 8px 14px; border-bottom: 1px solid var(--line); font-weight: 700; font-size: 0.92rem; }

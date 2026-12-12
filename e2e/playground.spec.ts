@@ -14,6 +14,13 @@ async function search(page: Page, text: string): Promise<void> {
   await expect(page.locator('#grid-note')).toHaveText(/^\d+ shown$/);
 }
 
+/** Picks a scene in the preview toolbar's scene picker ('' for none). */
+async function chooseScene(page: Page, name: string): Promise<void> {
+  await page.locator('#scene-button').click();
+  await page.locator(`#scene-list [data-scene="${name}"]`).click();
+  await expect(page.locator('#scene-list')).toBeHidden();
+}
+
 /** Picks a resource pack in the pack picker. */
 async function choosePack(page: Page, id: string): Promise<void> {
   await page.locator('#pack-button').click();
@@ -406,11 +413,11 @@ test('a wall of the scene between the camera and the item hides the item; one be
   await expect(page.locator('#scene-pick')).toBeVisible();
   await expect.poll(() => tealPixels(page), { timeout: 30_000 }).toBeGreaterThan(500); // the sword, on its own
 
-  await page.selectOption('#scene-select', 'wall-behind');
+  await chooseScene(page, 'wall-behind');
   await page.waitForTimeout(1500);
   expect(await tealPixels(page), 'a wall behind the item leaves it in view').toBeGreaterThan(500);
 
-  await page.selectOption('#scene-select', 'wall-front');
+  await chooseScene(page, 'wall-front');
   await expect.poll(() => tealPixels(page), { timeout: 30_000, message: 'a wall in front hides the item' }).toBe(0);
 });
 
@@ -433,11 +440,19 @@ test('an uploaded schematic is drawn behind the item when picked as the scene', 
   await expect.poll(async () => (await embedPixels(page)).opaque, { timeout: 30_000 }).toBeGreaterThan(0);
   const before = await embedPixels(page);
 
-  await page.selectOption('#scene-select', 'floor');
+  // the picker: "None" until a scene is chosen; the list has None and each scene with its size
+  await expect(page.locator('#scene-button')).toContainText('None');
+  await page.locator('#scene-button').click();
+  await expect(page.locator('#scene-list [data-scene=""]')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#scene-list [data-scene="floor"]')).toContainText('9×2×9, 81 blocks');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#scene-list')).toBeHidden();
+  await chooseScene(page, 'floor');
+  await expect(page.locator('#scene-button')).toContainText('floor');
   await expect.poll(async () => (await embedPixels(page)).grey, { timeout: 30_000 }).toBeGreaterThan(before.grey + 1000);
 
   // negative control: removing the scene takes the grey back down
-  await page.selectOption('#scene-select', '');
+  await chooseScene(page, '');
   await expect.poll(async () => (await embedPixels(page)).grey, { timeout: 30_000 }).toBeLessThan(before.grey + 500);
   await expect(page.locator('#log')).not.toContainText('"code":"SCENE"');
 });

@@ -6,9 +6,10 @@ import { attachScrollbar } from './mc-scrollbar';
 import { fittedRows, padGrid } from './grid-fill';
 import { packFromQuery, queryWithPack } from './pack-query';
 import { consoleLine } from './console-log';
-import { sceneChoice } from './scene-picker';
+import { sceneChoice, sceneNote } from './scene-picker';
 import { followSections } from './toc';
-import { listMove, packEntry } from './pack-picker';
+import { packEntry } from './pack-picker';
+import { attachListbox } from './listbox';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const origin = location.origin;
@@ -477,46 +478,20 @@ function renderPackList(packs: string[]) {
   renderPackButton();
 }
 
-const packOptions = () => Array.from($('pack-list').querySelectorAll<HTMLElement>('[role="option"]'));
-function setPackListOpen(open: boolean, focusButton = false) {
-  $('pack-list').hidden = !open;
-  $('pack-button').setAttribute('aria-expanded', String(open));
-  if (open) (packOptions().find((o) => o.dataset.pack === state.pack.id) ?? packOptions()[0])?.focus();
-  else if (focusButton) $('pack-button').focus();
-}
-
-function choosePack(id: string) {
-  setPackListOpen(false, true);
-  if (id === state.pack.id) return;
-  state.pack = { mode: 'registered', id };
-  renderPackButton();
-  rememberPack();
-  void loadItems(true);
-  void loadScenes();
-}
-
-$('pack-button').addEventListener('click', () => setPackListOpen($('pack-list').hidden));
-$('pack-list').addEventListener('click', (e) => {
-  const option = (e.target as HTMLElement).closest<HTMLElement>('[role="option"]');
-  if (option?.dataset.pack) choosePack(option.dataset.pack);
-});
-$('pack-list').addEventListener('keydown', (e) => {
-  const options = packOptions();
-  const at = options.indexOf(document.activeElement as HTMLElement);
-  const to = listMove(Math.max(0, at), e.key, options.length);
-  if (to !== null) {
-    e.preventDefault();
-    options[to].focus();
-  } else if ((e.key === 'Enter' || e.key === ' ') && at >= 0) {
-    e.preventDefault();
-    choosePack(options[at].dataset.pack!);
-  } else if (e.key === 'Escape' || e.key === 'Tab') {
-    setPackListOpen(false, e.key === 'Escape');
-  }
-});
-// a press outside the picker closes its list
-document.addEventListener('pointerdown', (e) => {
-  if (!$('pack-list').hidden && !(e.target as HTMLElement).closest('.pack-picker')) setPackListOpen(false);
+attachListbox({
+  picker: $('pack-button').parentElement!,
+  button: $('pack-button'),
+  list: $('pack-list'),
+  key: 'pack',
+  current: () => state.pack.id,
+  choose: (id) => {
+    if (!id || id === state.pack.id) return;
+    state.pack = { mode: 'registered', id };
+    renderPackButton();
+    rememberPack();
+    void loadItems(true);
+    void loadScenes();
+  },
 });
 
 // ---------- popovers over the preview (item options, embed code): one open at a time ----------
@@ -609,32 +584,70 @@ function sendScene(): void {
   send({ type: 'mcr:scene', pack: state.pack.id, name: state.scene });
 }
 
-/** Fills the Scene dropdown with the pack's scenes; a selection the pack no longer has falls back to none. */
+/** The scene picker's button and list show the chosen scene (or None). */
+function renderSceneButton() {
+  $('scene-name').textContent = state.scene ?? 'None';
+  $('scene-button').classList.toggle('active', state.scene !== null);
+  $('scene-list').querySelectorAll<HTMLElement>('[role="option"]').forEach((o) => o.setAttribute('aria-selected', String((o.dataset.scene || null) === state.scene)));
+}
+
+/** One row per choice: None, then each scene with its size (and facing), like the pack picker's rows. */
+function sceneOption(value: string, name: string, note: string): HTMLLIElement {
+  const li = document.createElement('li');
+  li.setAttribute('role', 'option');
+  li.tabIndex = -1;
+  li.dataset.scene = value;
+  const text = document.createElement('span');
+  text.className = 'pack-text';
+  const title = document.createElement('span');
+  title.className = 'pack-name';
+  title.textContent = name;
+  const sub = document.createElement('span');
+  sub.className = 'pack-note';
+  sub.textContent = note;
+  text.append(title, sub);
+  li.append(text);
+  return li;
+}
+
+/** Fills the scene picker with the pack's scenes; a selection the pack no longer has falls back to none. */
 let scenesRequest = 0;
 async function loadScenes(): Promise<void> {
   const request = ++scenesRequest;
-  let list: { name: string }[] = [];
+  let list: { name: string; size: number[]; blocks: number; facing?: number }[] = [];
   try {
     const res = await fetch(`/api/scenes?${packQuery(state)}`);
-    if (res.ok) list = ((await res.json()) as { scenes: { name: string }[] }).scenes;
+    if (res.ok) list = ((await res.json()) as { scenes: typeof list }).scenes;
   } catch {
     // no scenes
   }
   if (request !== scenesRequest) return; // another pack was chosen meanwhile
   const { names, selected } = sceneChoice(list, state.scene);
-  const select = $<HTMLSelectElement>('scene-select');
-  select.replaceChildren(new Option('None', ''), ...names.map((n) => new Option(n, n)));
-  select.value = selected ?? '';
+  $('scene-list').replaceChildren(
+    sceneOption('', 'None', 'Only the item, on the background'),
+    ...list.map((s) => sceneOption(s.name, s.name, sceneNote(s))),
+  );
   $('scene-pick').hidden = names.length === 0;
   if (selected !== state.scene) {
     state.scene = selected;
     sendScene();
   }
+  renderSceneButton();
 }
 
-$('scene-select').addEventListener('change', () => {
-  state.scene = $<HTMLSelectElement>('scene-select').value || null;
-  sendScene();
+attachListbox({
+  picker: $('scene-pick'),
+  button: $('scene-button'),
+  list: $('scene-list'),
+  key: 'scene',
+  current: () => state.scene ?? '',
+  choose: (name) => {
+    const scene = name || null;
+    if (scene === state.scene) return;
+    state.scene = scene;
+    renderSceneButton();
+    sendScene();
+  },
 });
 
 $('copy').addEventListener('click', async () => {
