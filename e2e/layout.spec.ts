@@ -64,6 +64,26 @@ test('form fields are consistent: one height and font, a page style and a Minecr
   for (const f of [...page_, ...panel].filter((x) => ['display', 'model'].includes(x.id))) expect(f.arrow, f.id).toBe('none');
 });
 
+test('the selected creative tab joins the panel: same colour, its outline ending on the panel\'s', async ({ page }) => {
+  await page.goto('/api');
+  await page.locator('#grid button').first().waitFor();
+  for (const view of ['item', 'player']) {
+    const tab = page.locator(`.creative-tabs [data-view="${view}"]`);
+    await tab.click();
+    await tab.hover(); // hovering doesn't recolour it either
+    const join = await page.evaluate((v) => {
+      const t = document.querySelector(`.creative-tabs [data-view="${v}"]`)!;
+      const panel = document.querySelector('.inventory')!;
+      return {
+        tabBottom: t.getBoundingClientRect().bottom, panelTop: panel.getBoundingClientRect().top,
+        tabColour: getComputedStyle(t).backgroundColor, panelColour: getComputedStyle(panel).backgroundColor,
+      };
+    }, view);
+    expect(Math.abs(join.tabBottom - join.panelTop), `${view}: the tab's outline stops at the panel's`).toBeLessThan(0.5);
+    expect(join.tabColour, view).toBe(join.panelColour);
+  }
+});
+
 test('a taller window shows more inventory rows', async ({ page }) => {
   const rowsAt = async (height: number) => {
     await page.setViewportSize({ width: 1440, height });
