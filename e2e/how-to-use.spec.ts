@@ -30,6 +30,30 @@ for (const vp of WIDTHS) {
       await expect(section).toBeInViewport();
     });
 
+    test('the section menu marks the section being read, and leads back to the playground', async ({ page }) => {
+      await page.goto('/api');
+      await page.locator('#grid button').first().waitFor();
+      const menu = page.locator('nav.toc');
+      await expect(menu.locator('.toc-title')).toHaveText('On this page');
+      const current = menu.locator('a[aria-current="location"]');
+      // scrolled to a section: its link (only) is marked
+      await page.locator('#packs h2').evaluate((h) => h.scrollIntoView({ block: 'start' }));
+      await expect(current).toHaveCount(1);
+      await expect(current).toHaveAttribute('href', '#packs');
+      // following a link marks it; the last, short section too (the page ends before it reaches the top)
+      await menu.locator('a[href="#notes"]').click();
+      await expect(current).toHaveAttribute('href', '#notes');
+      await menu.locator('a[href="#parameters"]').click();
+      await expect(current).toHaveAttribute('href', '#parameters');
+      // and back up to the playground (desktop: on a phone it is right above, and the menu stays short)
+      if (vp.name === 'desktop') {
+        await menu.locator('a.toc-top').click();
+        await expect(page.locator('#grid')).toBeInViewport();
+      } else {
+        await expect(menu.locator('a.toc-top')).toBeHidden();
+      }
+    });
+
     test('parameter names and defaults never break mid-word', async ({ page }) => {
       await page.goto('/api');
       const tables = '#parameters, #player';

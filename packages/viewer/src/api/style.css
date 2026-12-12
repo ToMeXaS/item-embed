@@ -65,6 +65,11 @@ a { color: var(--accent); }
 .topnav { display: flex; align-items: center; gap: 12px; }
 .topnav a { color: var(--muted); text-decoration: none; font-weight: 700; font-size: 0.95rem; }
 .topnav a:hover { color: var(--ink); }
+/* desktop: the link to the guide is a pill like the guide's own "Back to the playground" */
+@media (min-width: 641px) {
+  .topnav a { padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); }
+  .topnav a:hover { border-color: var(--muted); }
+}
 
 /* Controls */
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -220,17 +225,23 @@ details.inline > summary { font-weight: 400; }
 
 /* Reference docs */
 .reference { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 32px; max-width: 1360px; margin: 0 auto; padding: 32px 24px 80px; border-top: 1px solid var(--line); }
-.toc { position: sticky; top: 16px; align-self: start; display: grid; gap: 6px; font-size: 0.92rem; }
-.toc a { color: var(--muted); text-decoration: none; }
-.toc a:hover { color: var(--ink); }
+/* "On this page": a rail of links; the section being read is marked (aria-current, set while scrolling). */
+.toc { position: sticky; top: 24px; align-self: start; display: grid; gap: 14px; font-size: 0.92rem; }
+.toc-title { margin: 0; padding-left: 14px; color: var(--muted); font-size: 0.76rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; }
+.toc-links { display: grid; border-left: 2px solid var(--line); }
+.toc-links a { margin-left: -2px; padding: 6px 12px; border-left: 2px solid transparent; border-radius: 0 6px 6px 0; color: var(--muted); text-decoration: none; transition: color 0.15s, background-color 0.15s, border-color 0.15s; }
+.toc-links a:hover { color: var(--ink); border-left-color: var(--muted); }
+.toc-links a[aria-current] { color: var(--ink); font-weight: 700; border-left-color: var(--accent); background: var(--accent-soft); }
+.toc-top { display: inline-flex; align-items: center; gap: 6px; justify-self: start; padding: 5px 10px 5px 12px; color: var(--muted); font-size: 0.85rem; font-weight: 700; text-decoration: none; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); }
+.toc-top:hover { color: var(--ink); border-color: var(--muted); }
+#playground { scroll-margin-top: 8px; }
 .ref-body { max-width: 860px; }
 .ref-body h2 { font-size: 1.2rem; margin: 0 0 10px; }
 .ref-body section { margin-bottom: 40px; scroll-margin-top: 16px; }
 .ref-body p { max-width: 70ch; }
 /* Code examples keep their lines (a word broken in two reads as two words); a long line scrolls instead. */
 .ref-body pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; white-space: pre; overflow-x: auto; }
-:not(pre) > code { padding: 0.05em 0.3em; border-radius: 4px; background: var(--code-bg); }
-.ref-body pre code, .code pre code { padding: 0; background: none; }
+.ref-body :not(pre) > code { padding: 0.05em 0.3em; border-radius: 4px; background: var(--code-bg); }
 /* How to use: numbered steps as a row of cards, then a tip about the preview's controls. */
 .steps { list-style: none; counter-reset: step; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .steps li { counter-increment: step; position: relative; padding: 14px 16px 16px 56px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
@@ -256,8 +267,13 @@ td code { white-space: nowrap; }
   .brand p { display: none; }
   .reference { grid-template-columns: minmax(0, 1fr); padding: 24px 16px 60px; } /* minmax: a long code line scrolls, not the page */
   /* the section menu wraps into rows of chips: every link visible, nothing cut off at the edge */
-  .toc { position: static; display: flex; flex-wrap: wrap; gap: 6px; }
-  .toc a { padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); font-size: 0.85rem; }
+  .toc { position: static; gap: 10px; }
+  .toc-title { padding-left: 0; }
+  .toc-links { display: flex; flex-wrap: wrap; gap: 6px; border-left: 0; }
+  .toc-links a { margin: 0; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); font-size: 0.85rem; }
+  .toc-links a:hover { border-color: var(--muted); }
+  .toc-links a[aria-current] { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+  .toc-top { display: none; } /* on a phone the playground is just above: the menu stays short */
   .slot-tabs { grid-template-columns: repeat(2, 1fr); }
 }
 

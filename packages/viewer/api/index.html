@@ -27,7 +27,7 @@
     </nav>
   </header>
 
-  <main class="app">
+  <main class="app" id="playground">
     <section class="controls" aria-label="Configure the embed">
       <div class="segmented" role="tablist" aria-label="What to show">
         <button type="button" role="tab" data-view="item" aria-selected="true">Item</button>
@@ -160,14 +160,18 @@
   </main>
 
   <div class="reference" id="reference">
-    <nav class="toc" aria-label="How to use">
-      <a href="#how-to-use">How to use</a>
-      <a href="#parameters">URL parameters</a>
-      <a href="#packs">Packs</a>
-      <a href="#player">Player view</a>
-      <a href="#to-embed">Messages to the embed</a>
-      <a href="#from-embed">Messages from the embed</a>
-      <a href="#notes">Good to know</a>
+    <nav class="toc" aria-labelledby="toc-title">
+      <p class="toc-title" id="toc-title">On this page</p>
+      <div class="toc-links">
+        <a href="#how-to-use">How to use</a>
+        <a href="#parameters">URL parameters</a>
+        <a href="#packs">Packs</a>
+        <a href="#player">Player view</a>
+        <a href="#to-embed">Messages to the embed</a>
+        <a href="#from-embed">Messages from the embed</a>
+        <a href="#notes">Good to know</a>
+      </div>
+      <a class="toc-top" href="#playground"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>Back to the playground</a>
     </nav>
     <div class="ref-body">
       <section id="how-to-use">
