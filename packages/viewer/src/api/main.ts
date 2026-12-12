@@ -8,6 +8,7 @@ import { packFromQuery, queryWithPack } from './pack-query';
 import { consoleLine } from './console-log';
 import { sceneChoice } from './scene-picker';
 import { followSections } from './toc';
+import { listMove, packEntry } from './pack-picker';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const origin = location.origin;
@@ -426,11 +427,89 @@ function rememberPack() {
   history.replaceState(null, '', `${location.pathname}${queryWithPack(location.search, state.pack.id)}${location.hash}`);
 }
 
-$('pack-select').addEventListener('input', () => {
-  state.pack = { mode: 'registered', id: $<HTMLSelectElement>('pack-select').value };
+/** The pack picker's button shows the current pack: its icon and name (the status line below says how many items). */
+function renderPackButton() {
+  const id = state.pack.id;
+  const entry = packEntry(id);
+  const button = $('pack-button');
+  button.dataset.pack = id;
+  $('pack-name').textContent = entry.name;
+  $<HTMLImageElement>('pack-icon').src = `/api/item/${encodeURIComponent(entry.icon)}/icon.png`;
+  $('pack-list').querySelectorAll<HTMLElement>('[role="option"]').forEach((o) => o.setAttribute('aria-selected', String(o.dataset.pack === id)));
+}
+
+/** One row per pack on the server: icon, name and a note, like Minecraft's resource pack list. */
+function renderPackList(packs: string[]) {
+  $('pack-list').replaceChildren(
+    ...packs.map((id) => {
+      const entry = packEntry(id);
+      const li = document.createElement('li');
+      li.setAttribute('role', 'option');
+      li.tabIndex = -1;
+      li.dataset.pack = id;
+      const icon = document.createElement('span');
+      icon.className = 'mc-slot pack-icon';
+      const img = document.createElement('img');
+      img.alt = '';
+      img.width = img.height = 32;
+      img.src = `/api/item/${encodeURIComponent(entry.icon)}/icon.png`;
+      icon.append(img);
+      const text = document.createElement('span');
+      text.className = 'pack-text';
+      const name = document.createElement('span');
+      name.className = 'pack-name';
+      name.textContent = entry.name;
+      const note = document.createElement('span');
+      note.className = 'pack-note';
+      note.textContent = entry.note;
+      text.append(name, note);
+      li.append(icon, text);
+      return li;
+    }),
+  );
+  renderPackButton();
+}
+
+const packOptions = () => Array.from($('pack-list').querySelectorAll<HTMLElement>('[role="option"]'));
+function setPackListOpen(open: boolean, focusButton = false) {
+  $('pack-list').hidden = !open;
+  $('pack-button').setAttribute('aria-expanded', String(open));
+  if (open) (packOptions().find((o) => o.dataset.pack === state.pack.id) ?? packOptions()[0])?.focus();
+  else if (focusButton) $('pack-button').focus();
+}
+
+function choosePack(id: string) {
+  setPackListOpen(false, true);
+  if (id === state.pack.id) return;
+  state.pack = { mode: 'registered', id };
+  renderPackButton();
   rememberPack();
   void loadItems(true);
   void loadScenes();
+}
+
+$('pack-button').addEventListener('click', () => setPackListOpen($('pack-list').hidden));
+$('pack-list').addEventListener('click', (e) => {
+  const option = (e.target as HTMLElement).closest<HTMLElement>('[role="option"]');
+  if (option?.dataset.pack) choosePack(option.dataset.pack);
+});
+$('pack-list').addEventListener('keydown', (e) => {
+  const options = packOptions();
+  const at = options.indexOf(document.activeElement as HTMLElement);
+  const to = listMove(Math.max(0, at), e.key, options.length);
+  if (to !== null) {
+    e.preventDefault();
+    options[to].focus();
+  } else if ((e.key === 'Enter' || e.key === ' ') && at >= 0) {
+    e.preventDefault();
+    choosePack(options[at].dataset.pack!);
+  } else if (e.key === 'Escape' || e.key === 'Tab') {
+    setPackListOpen(false, e.key === 'Escape');
+  }
+});
+// a press outside the picker closes its list
+document.addEventListener('pointerdown', (e) => {
+  if (!$('pack-list').hidden && !(e.target as HTMLElement).closest('.pack-picker')) setPackListOpen(false);
 });
 
 // ---------- popovers over the preview (item options, embed code): one open at a time ----------
@@ -610,16 +689,13 @@ async function init() {
   let packs = ['vanilla'];
   try {
     packs = ((await (await fetch('/api/packs')).json()) as { packs: string[] }).packs;
-    $<HTMLSelectElement>('pack-select').replaceChildren(...packs.map((id) => new Option(id, id)));
   } catch {
-    // keep the static "vanilla" option
+    // vanilla only
   }
   // a link may name the pack: ?pack=nexo-live
   const asked = packFromQuery(location.search, packs);
-  if (asked && 'id' in asked) {
-    $<HTMLSelectElement>('pack-select').value = asked.id;
-    state.pack = { mode: 'registered', id: asked.id };
-  }
+  if (asked && 'id' in asked) state.pack = { mode: 'registered', id: asked.id };
+  renderPackList(packs);
   await loadItems(asked !== undefined && 'id' in asked);
   await loadScenes();
   if (asked && 'error' in asked) setStatus('error', asked.error);

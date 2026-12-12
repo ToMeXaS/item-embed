@@ -14,10 +14,53 @@ async function search(page: Page, text: string): Promise<void> {
   await expect(page.locator('#grid-note')).toHaveText(/^\d+ shown$/);
 }
 
+/** Picks a resource pack in the pack picker. */
+async function choosePack(page: Page, id: string): Promise<void> {
+  await page.locator('#pack-button').click();
+  await page.locator(`#pack-list [data-pack="${id}"]`).click();
+  await expect(page.locator('#pack-button')).toHaveAttribute('data-pack', id);
+}
+
+test('the pack picker shows the current pack and lists the server’s packs', async ({ page }) => {
+  await page.goto('/api');
+  const button = page.locator('#pack-button');
+  await expect(button).toContainText('Vanilla');
+  await expect(page.locator('#pack-status')).toContainText(/\d+ items/);
+  await expect(page.locator('#pack-icon')).toHaveAttribute('src', /grass_block/);
+
+  // mouse: the list shows every pack with its icon, the current one marked
+  await button.click();
+  const list = page.locator('#pack-list');
+  await expect(list).toBeVisible();
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+  await expect(list.locator('[role="option"]')).toHaveCount(3);
+  await expect(list.locator('[data-pack="vanilla"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(list.locator('[data-pack="fixtures"] img')).toHaveAttribute('src', /chest/);
+  await list.locator('[data-pack="fixtures"]').click();
+  await expect(list).toBeHidden();
+  await expect(button).toContainText('fixtures');
+  await expect(page.locator('#pack-status')).toContainText('from this pack', { timeout: 30_000 });
+
+  // keyboard: open, move, choose; Escape closes and gives focus back to the button
+  await button.focus();
+  await page.keyboard.press('Enter');
+  await expect(list.locator('[data-pack="fixtures"]')).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(list.locator('[data-pack="vanilla"]')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(button).toHaveAttribute('data-pack', 'vanilla');
+  await expect(button).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(list).toBeHidden();
+  await expect(button).toBeFocused();
+  await expect(button).toHaveAttribute('data-pack', 'vanilla');
+});
+
 test('picking an item from the inventory grid updates the preview and the embed code', async ({ page }) => {
   await page.goto('/api');
   await expect(page.locator('#log')).toContainText('"type":"mcr:loaded"', { timeout: 30_000 }); // the first item is up
-  await page.selectOption('#pack-select', 'fixtures');
+  await choosePack(page, 'fixtures');
   await expect(page.locator('#pack-status')).toContainText('from this pack', { timeout: 30_000 });
   await page.locator('#grid button[data-id="zf:packed_cube"]').click();
   await expect(page.locator('#picked-id')).toHaveText('zf:packed_cube');
@@ -49,7 +92,7 @@ test('a pack chosen while the first item list is still loading is not overwritte
   });
   const stale = page.waitForResponse(/\/api\/items$/);
   await page.goto('/api');
-  await page.selectOption('#pack-select', 'fixtures');
+  await choosePack(page, 'fixtures');
   await expect(page.locator('#grid button[data-id="zf:packed_cube"]')).toBeVisible({ timeout: 30_000 });
   await stale;
   await page.waitForTimeout(300);
@@ -71,19 +114,19 @@ test('picking an item only moves the selection: the grid is not rebuilt', async 
 
 test('a link can choose the pack, and choosing one updates the link', async ({ page }) => {
   await page.goto('/api?pack=fixtures');
-  await expect(page.locator('#pack-select')).toHaveValue('fixtures');
+  await expect(page.locator('#pack-button')).toHaveAttribute('data-pack', 'fixtures');
   await expect(page.locator('#pack-status')).toContainText('from this pack');
   await expect(page.locator('#grid button[data-id="zf:packed_cube"]')).toBeVisible();
-  await page.selectOption('#pack-select', 'vanilla');
+  await choosePack(page, 'vanilla');
   await expect(page).toHaveURL(/\/api$/);
-  await page.selectOption('#pack-select', 'fixtures');
+  await choosePack(page, 'fixtures');
   await expect(page).toHaveURL(/\/api\?pack=fixtures$/);
 });
 
 test('a link to an unknown pack says so and shows vanilla', async ({ page }) => {
   await page.goto('/api?pack=nope');
   await expect(page.locator('#pack-status')).toContainText('no pack "nope"');
-  await expect(page.locator('#pack-select')).toHaveValue('vanilla');
+  await expect(page.locator('#pack-button')).toHaveAttribute('data-pack', 'vanilla');
 });
 
 test('item options are written as components', async ({ page }) => {
@@ -140,7 +183,7 @@ test('armour can be shown in 3D; items without a 3D form hide the toggle', async
 
 test('custom_model_data variants are listed and picking one fills in its components', async ({ page }) => {
   await page.goto('/api');
-  await page.selectOption('#pack-select', 'fixtures');
+  await choosePack(page, 'fixtures');
   await expect(page.locator('#pack-status')).toContainText('from this pack');
   await page.locator('#grid button[data-id="minecraft:feather#3"]').click();
   await expect(page.locator('#picked-id')).toHaveText('feather #3');
@@ -231,7 +274,7 @@ test('an uploaded pack with an item manifest shows real names and embeds the rea
   expect(upload.status(), await upload.text()).toBe(200);
 
   await page.goto('/api');
-  await page.selectOption('#pack-select', 'uploads');
+  await choosePack(page, 'uploads');
   const slot = page.locator('#grid button[data-id="test:shiny"]');
   await expect(slot).toHaveAttribute('title', /Shiny Gem/);
   await search(page, 'shiny gem');

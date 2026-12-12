@@ -31,9 +31,17 @@
 
   <main class="app" id="playground">
     <section class="controls" aria-label="Configure the embed">
-      <div class="pack-row">
-        <label for="pack-select">Resource pack</label>
-        <select id="pack-select"><option value="vanilla">vanilla</option></select>
+      <!-- the resource pack: the current one (icon, name, how many items) opens the list of the server's packs -->
+      <div class="pack-picker">
+        <button type="button" id="pack-button" class="pack-button" data-pack="vanilla" aria-haspopup="listbox" aria-expanded="false" aria-controls="pack-list" aria-labelledby="pack-caption pack-name">
+          <span class="mc-slot pack-icon"><img id="pack-icon" alt="" width="32" height="32" src="/api/item/minecraft%3Agrass_block/icon.png" /></span>
+          <span class="pack-text">
+            <span class="pack-caption" id="pack-caption">Resource pack</span>
+            <span class="pack-name" id="pack-name">Vanilla</span>
+          </span>
+          <svg class="pack-chevron" viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <ul id="pack-list" class="pack-list" role="listbox" aria-label="Resource packs" hidden></ul>
         <p id="pack-status" class="status" role="status" aria-live="polite"></p>
       </div>
 

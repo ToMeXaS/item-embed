@@ -110,10 +110,26 @@ input.mc-field::-webkit-search-cancel-button { filter: grayscale(1); }
 .app { display: grid; grid-template-columns: minmax(340px, 400px) minmax(0, 1fr); gap: 24px; align-items: start; max-width: 1440px; margin: 0 auto; padding: 12px 24px 20px; }
 .controls { display: grid; gap: 16px; align-content: start; min-width: 0; }
 
-/* The pack: one quiet line above the inventory. */
-.pack-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 12px; }
-.pack-row label { font-weight: 700; font-size: 0.95rem; }
-.pack-row .status { grid-column: 2; min-height: 1.3em; font-size: 0.85rem; }
+/* The resource pack picker: a button showing the current pack (its icon in an inventory slot, its name), opening a
+   list of the server's packs like Minecraft's resource pack screen. Page-field look, taller for the icon. */
+.pack-picker { position: relative; display: grid; gap: 4px; }
+.pack-button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 6px 14px 6px 6px; text-align: left; font-weight: 400; background: var(--field); border: 1px solid var(--line); border-radius: 8px; }
+.pack-button:hover { border-color: var(--muted); }
+.pack-button[aria-expanded='true'] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.pack-icon.mc-slot { margin: 0; box-shadow: none; flex: none; }
+.pack-text { display: grid; min-width: 0; flex: 1; line-height: 1.25; }
+.pack-caption { color: var(--muted); font-size: 0.8rem; font-weight: 700; }
+.pack-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.pack-chevron { flex: none; color: var(--muted); transition: transform 0.15s; }
+.pack-button[aria-expanded='true'] .pack-chevron { transform: rotate(180deg); }
+.pack-picker > .status { min-height: 1.3em; padding-left: 58px; font-size: 0.85rem; } /* lines up with the pack's name */
+.pack-list { position: absolute; top: calc(100% - 1.3em - 4px + 6px); left: 0; right: 0; z-index: 5; margin: 0; padding: 6px; list-style: none; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 12px 32px rgb(0 0 0 / 0.22); }
+.pack-list [role='option'] { display: flex; align-items: center; gap: 12px; padding: 6px 12px 6px 6px; border-radius: 6px; cursor: pointer; }
+.pack-list [role='option']:hover { background: var(--field); }
+.pack-list [role='option']:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pack-list [role='option'][aria-selected='true'] { background: var(--accent-soft); }
+.pack-list [role='option'][aria-selected='true']::after { content: ''; flex: none; width: 14px; height: 8px; margin-right: 4px; border: solid var(--accent); border-width: 0 0 3px 3px; transform: rotate(-45deg) translateY(-2px); }
+.pack-note { color: var(--muted); font-size: 0.82rem; }
 
 /* What to show, as the creative inventory's tabs: the selected one is the panel's own colour and covers its top
    edge, so tab and panel read as one piece (Minecraft's creative tabs). */
