@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { activeOptionCount, buildComponents, DEFAULT_OPTIONS, isArmor } from '../src/api/item-options';
-import { componentsOf, embedUrl, initialState, packQuery, type PlaygroundState } from '../src/api/embed-url';
+import { componentsOf, embedUrl, initialState, packQuery, setMessage, type PlaygroundState } from '../src/api/embed-url';
+import { applySet, parseEmbedParams, type EmbedParams } from '../src/embed/params';
 import { filterItems, namespaces, variantKey } from '../src/api/item-filter';
 
 describe('custom_model_data variants in the grid', () => {
@@ -138,5 +139,42 @@ describe('filterItems / namespaces', () => {
     expect(filterItems(ids, { slot: 'helmet' })).toEqual(['nexo:forest_helmet', 'minecraft:diamond_helmet', 'minecraft:carved_pumpkin']);
     expect(filterItems(ids, { slot: 'chestplate' })).toEqual(['minecraft:elytra']);
     expect(filterItems(ids, { slot: 'mainhand' })).toHaveLength(ids.length);
+  });
+});
+
+describe('setMessage (the playground changes the embed in place instead of reloading it)', () => {
+  /** What the embed would show if it were loaded fresh from the state's embed URL. */
+  const fresh = (s: PlaygroundState) => parseEmbedParams(new URL(embedUrl('http://x', s)).search);
+  /** What it shows after being sent the state, whatever it showed before. */
+  const sent = (before: PlaygroundState, s: PlaygroundState) => applySet(fresh(before), setMessage(s));
+  const comparable = (p: EmbedParams) => ({ ...p, item: p.view === 'player' ? null : p.item });
+
+  const rich = (): PlaygroundState => {
+    const s = initialState();
+    s.pack = { mode: 'registered', id: 'nexo-live' };
+    s.item = { item: 'iron_chestplate', options: { ...DEFAULT_OPTIONS, enchanted: true }, advanced: null };
+    s.display = 'ground';
+    s.form = '3d';
+    s.bg = 'dark';
+    s.rotate = false;
+    return s;
+  };
+  const player = (): PlaygroundState => {
+    const s = initialState();
+    s.view = 'player';
+    s.skin = 'jeb_';
+    s.model = 'slim';
+    s.slots.helmet = { item: 'diamond_helmet', options: { ...DEFAULT_OPTIONS }, advanced: '{enchantment_glint_override:true}' };
+    return s;
+  };
+
+  it('gives what a fresh load gives, from any earlier state (defaults are sent, not left over)', () => {
+    const states = [initialState(), rich(), player()];
+    for (const before of states) {
+      for (const s of states) expect(comparable(sent(before, s))).toEqual(comparable(fresh(s)));
+    }
+  });
+  it('is an mcr:set message', () => {
+    expect(setMessage(initialState()).type).toBe('mcr:set');
   });
 });

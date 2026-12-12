@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { applySet, meshUrl, parseEmbedParams, playerMeshUrl } from '../src/embed/params';
+import { applySet, meshUrl, needsReload, parseEmbedParams, playerMeshUrl } from '../src/embed/params';
 import { isInbound } from '../src/embed/protocol';
 
 describe('form', () => {
@@ -81,5 +81,17 @@ describe('player params', () => {
     const p = applySet(parseEmbedParams('?view=player'), { type: 'mcr:set', boots: 'iron_boots', skin: 'jeb_' });
     expect(p.slots.boots.item).toBe('iron_boots');
     expect(p.skin).toBe('jeb_');
+  });
+});
+
+describe('needsReload (which mcr:set changes fetch a new mesh)', () => {
+  const base = parseEmbedParams('?item=iron_chestplate');
+  it('reloads for what changes the mesh, form included', () => {
+    expect(needsReload(base, applySet(base, { type: 'mcr:set', form: '3d' }))).toBe(true);
+    expect(needsReload(base, applySet(base, { type: 'mcr:set', item: 'stick' }))).toBe(true);
+    expect(needsReload(base, applySet(base, { type: 'mcr:set', helmet: 'diamond_helmet' }))).toBe(true);
+  });
+  it('does not reload for what only the view applies', () => {
+    expect(needsReload(base, applySet(base, { type: 'mcr:set', bg: '1c2226', auto_rotate: 0, lighting: 'studio' }))).toBe(false);
   });
 });

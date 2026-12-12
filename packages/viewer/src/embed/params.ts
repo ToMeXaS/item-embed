@@ -87,6 +87,12 @@ export function applySet(current: EmbedParams, msg: SetMessage): EmbedParams {
   return fromRecord((k) => (record[k] === undefined ? undefined : String(record[k])), current);
 }
 
+/** Whether going from `prev` to `next` changes the mesh (a new fetch); the rest (bg, rotation, lighting) the view applies. */
+export function needsReload(prev: EmbedParams, next: EmbedParams): boolean {
+  const keys = ['item', 'components', 'pack', 'display', 'glint', 'use', 'view', 'skin', 'model', 'form'] as const;
+  return keys.some((k) => next[k] !== prev[k]) || JSON.stringify(next.slots) !== JSON.stringify(prev.slots);
+}
+
 export function meshUrl(p: EmbedParams): string {
   const q = new URLSearchParams({ pack: p.pack, display: p.display === 'none' ? 'gui' : p.display, use: String(p.use) });
   if (p.components) q.set('components', p.components);
