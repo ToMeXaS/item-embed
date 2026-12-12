@@ -1,4 +1,4 @@
-import { componentsOf, embedUrl, initialState, packQuery, SLOTS, type Backdrop, type Slot, type Target } from './embed-url';
+import { componentsOf, embedUrl, initialState, packQuery, setMessage, SLOTS, type Backdrop, type Slot, type Target } from './embed-url';
 import { filterItems, namespaces, variantKey, type Variant } from './item-filter';
 import { activeOptionCount, DEFAULT_OPTIONS, isArmor, TRIM_MATERIALS, TRIM_PATTERNS } from './item-options';
 import { pickItemForPack } from './pack-items';
@@ -158,6 +158,15 @@ function renderGrid() {
   }
 }
 
+/** Moves the grid's selection to the edited target, without rebuilding the grid (and reloading its icons). */
+function markSelected() {
+  const selected = entryOf(target());
+  $('grid').querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => {
+    const on = b.dataset.id === selected;
+    if ((b.getAttribute('aria-selected') === 'true') !== on) b.setAttribute('aria-selected', String(on));
+  });
+}
+
 function moreButton() {
   const b = document.createElement('button');
   b.type = 'button';
@@ -194,7 +203,7 @@ $('grid').addEventListener('click', (e) => {
   } else if (wasVariant) {
     t.advanced = null; // leaving a variant: drop its custom_model_data
   }
-  renderGrid();
+  markSelected();
   renderTarget();
   renderSlotTabs();
   update();
@@ -447,15 +456,20 @@ document.addEventListener('pointerdown', (e) => {
 
 // ---------- preview + toolbar ----------
 const frame = $<HTMLIFrameElement>('frame');
+/** The embed in the frame said mcr:ready: from then on it is changed in place (mcr:set), never reloaded. */
+let embedReady = false;
 let updateTimer: number | undefined;
 function update() {
   renderOptionsBadge();
   clearTimeout(updateTimer);
   updateTimer = window.setTimeout(() => {
     const url = embedUrl(origin, state);
-    if (frame.src !== url) frame.src = url;
+    // Reloading the frame would parse the viewer's script again and make a new WebGL context: slow on low-end
+    // machines. Only the first load uses the URL; a change made before the embed is ready is sent once it is.
+    if (embedReady) send(setMessage(state));
+    else if (!frame.getAttribute('src')) frame.src = url;
     $('snippet').textContent = `<iframe src="${url}" width="400" height="400" style="border:0" loading="lazy"></iframe>`;
-  }, 150);
+  }, 80);
 }
 
 document.querySelectorAll<HTMLButtonElement>('.swatches [data-bg]').forEach((b) =>
@@ -536,7 +550,11 @@ let eventCount = 0;
 window.addEventListener('message', (event) => {
   if (event.source !== frame.contentWindow || typeof event.data?.type !== 'string') return;
   const data = event.data as { type: string; id?: string; dataUrl?: string; message?: string; warnings?: unknown[] };
-  if (data.type === 'mcr:ready') sendScene();
+  if (data.type === 'mcr:ready') {
+    embedReady = true;
+    send(setMessage(state)); // anything changed while it loaded (a no-op otherwise)
+    sendScene();
+  }
   if (data.type === 'mcr:screenshot' && data.dataUrl && data.id?.startsWith('save-')) {
     const a = document.createElement('a');
     a.href = data.dataUrl;
@@ -556,6 +574,9 @@ window.addEventListener('message', (event) => {
 async function init() {
   $('quick-snippet').textContent = `<iframe src="${origin}/embed/?item=diamond_sword" width="400" height="400" style="border:0"></iframe>`;
   renderSlotTabs();
+  // the preview loads alongside the item list, not after it; what the list changes (a linked pack, its first item)
+  // reaches the embed as an mcr:set once it is ready
+  update();
   let packs = ['vanilla'];
   try {
     packs = ((await (await fetch('/api/packs')).json()) as { packs: string[] }).packs;

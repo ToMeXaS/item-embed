@@ -11,6 +11,7 @@ import { loadAtlasTexture } from './texture';
 import { CAMERA, RENDERER } from './render-config';
 import { modelPointAt, pointerNdc } from './cursor-zoom';
 import { clampOffset, draggedOffset, offsetKeeping, offsetLimit, type ViewOffset } from './view-offset';
+import { createFrameLoop, type FrameLoop } from './frame-loop';
 
 export interface ViewOptions { bg: string; lighting: 'item' | 'studio'; autoRotate: number }
 export type GlintMode = 'auto' | 'on' | 'off';
@@ -26,8 +27,10 @@ export class ItemView {
   private glints: { update(seconds: number): void }[] = [];
   private guiLight: 'front' | 'side' = 'side';
   private mode: 'item' | 'player' = 'item';
-  private frame = 0;
+  /** Draws only when something changed or moves (see frame-loop.ts). */
+  private readonly loop: FrameLoop;
   private readonly resizeObserver: ResizeObserver;
+  private readonly visibilityObserver: IntersectionObserver;
   /** Where the item has been moved to on screen; the camera always orbits the item's own centre. */
   private offset: ViewOffset = { x: 0, y: 0 };
   /** For the wheel step in progress: the model point under the pointer (world space) and the pointer (NDC). */
@@ -58,20 +61,33 @@ export class ItemView {
     this.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: null };
     this.controls.minDistance = CAMERA.minDistance;
     this.controls.maxDistance = CAMERA.maxDistance;
+    // a frame runs only when needed: the controls report every camera change (drag, wheel, keys)
+    this.loop = createFrameLoop(() => this.step());
+    this.controls.addEventListener('change', this.invalidate);
+    this.controls.addEventListener('start', this.invalidate);
     this.scene.add(this.lights, this.displayRoot);
     this.setOptions(options);
     this.resetView();
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(canvas);
+    // off screen (scrolled away, or a hidden tab: requestAnimationFrame stops there anyway) nothing is drawn
+    this.visibilityObserver = new IntersectionObserver((entries) => {
+      for (const e of entries) this.loop.setVisible(e.isIntersecting);
+    });
+    this.visibilityObserver.observe(canvas);
     this.resize();
-    const loop = () => {
-      this.frame = requestAnimationFrame(loop);
-      this.controls.update();
-      const t = this.clock.getElapsedTime();
-      for (const g of this.glints) g.update(t);
-      this.renderFrame();
-    };
-    loop();
+    this.invalidate();
+  }
+
+  private readonly invalidate = (): void => this.loop.invalidate();
+
+  /** One frame; true while something still moves (auto-rotation, damping after a drag, a glint), so frames go on. */
+  private step(): boolean {
+    const moved = this.controls.update();
+    const t = this.clock.getElapsedTime();
+    for (const g of this.glints) g.update(t);
+    this.renderFrame();
+    return moved || this.glints.length > 0;
   }
 
   setOptions(opts: Partial<ViewOptions>): void {
@@ -90,6 +106,7 @@ export class ItemView {
     } else {
       this.lights.add(...buildItemLights(this.guiLight));
     }
+    this.loop?.invalidate(); // (setOptions runs once from the constructor before the loop exists)
   }
 
   async show(mesh: ItemMeshJson, display: DisplayContext | 'none', glint: GlintMode): Promise<void> {
@@ -115,6 +132,7 @@ export class ItemView {
     } else {
       this.setOffset({ x: 0, y: 0 }); // a new item starts in the middle, at the user's angle and distance
     }
+    this.invalidate();
   }
 
   async showPlayer(mesh: PlayerMeshJson, glint: GlintMode): Promise<void> {
@@ -143,6 +161,7 @@ export class ItemView {
     applyDisplay(this.displayRoot, undefined);
     this.displayRoot.add(player);
     if (enteringPlayer) this.resetView();
+    this.invalidate();
   }
 
   resetView(): void {
@@ -176,6 +195,7 @@ export class ItemView {
   /** Removes the currently shown item (e.g. after a failed load). */
   clear(): void {
     this.clearItem();
+    this.invalidate();
   }
 
   /** Shows a scene backdrop behind the item (null removes it); the previous one is disposed. */
@@ -190,6 +210,7 @@ export class ItemView {
       const sphere = new THREE.Box3().setFromObject(obj).getBoundingSphere(new THREE.Sphere());
       this.backdropFar = sphere.center.length() + sphere.radius + CAMERA.maxDistance + 1;
     }
+    this.loop?.invalidate(); // (dispose clears the scene after the loop is gone)
   }
 
   private readonly onWheel = (e: WheelEvent): void => {
@@ -252,6 +273,7 @@ export class ItemView {
     if (this.offset.x === 0 && this.offset.y === 0) this.camera.clearViewOffset();
     else this.camera.setViewOffset(w, h, -this.offset.x * w, -this.offset.y * h, w, h);
     this.camera.updateProjectionMatrix();
+    this.loop?.invalidate();
   }
 
   dispose(): void {
@@ -261,8 +283,11 @@ export class ItemView {
     this.canvas.removeEventListener('pointermove', this.onPointerMove);
     this.canvas.removeEventListener('pointerup', this.onPointerUp);
     this.canvas.removeEventListener('pointercancel', this.onPointerUp);
-    cancelAnimationFrame(this.frame);
+    this.loop.dispose();
+    this.controls.removeEventListener('change', this.invalidate);
+    this.controls.removeEventListener('start', this.invalidate);
     this.resizeObserver.disconnect();
+    this.visibilityObserver.disconnect();
     this.clearItem();
     this.setScene(null);
     this.controls.dispose();

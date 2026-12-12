@@ -242,3 +242,70 @@ test('zooming deep into the edge of a model keeps that spot under the pointer (n
     expect(await colourAt(X, Y), `after ${4 + round * 5} steps the same spot is under the pointer`).toBe(spot);
   }
 });
+
+// ---------- rendering on demand (low-end machines): a still view draws nothing ----------
+
+/** Counts WebGL draw calls in every frame of the page (the embed iframe included). */
+const countDraws = () => {
+  (window as any).draws = 0;
+  for (const C of [WebGLRenderingContext, WebGL2RenderingContext]) {
+    for (const m of ['drawElements', 'drawArrays'] as const) {
+      const orig = (C.prototype as any)[m];
+      (C.prototype as any)[m] = function (this: unknown, ...a: unknown[]) { (window as any).draws++; return orig.apply(this, a); };
+    }
+  }
+};
+
+test('a still view draws nothing; dragging and auto-rotation draw', async ({ page, baseURL }) => {
+  await page.addInitScript(countDraws);
+  await page.goto(`${baseURL}/embed/?item=diamond_sword&auto_rotate=0`);
+  await page.waitForFunction(() => (window as any).draws > 0, null, { timeout: 30_000 }); // the item was drawn
+  await page.waitForTimeout(500);
+  const drawsIn = async (ms: number) => {
+    const d0 = await page.evaluate(() => (window as any).draws);
+    await page.waitForTimeout(ms);
+    return (await page.evaluate(() => (window as any).draws)) - d0;
+  };
+  expect(await drawsIn(1500), 'nothing moves: no frames').toBe(0);
+
+  // a drag rotates the view: frames while it (and its damping) moves, then nothing again
+  const box = (await page.locator('canvas').boundingBox())!;
+  const d0 = await page.evaluate(() => (window as any).draws);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  expect((await page.evaluate(() => (window as any).draws)) - d0, 'a drag draws').toBeGreaterThan(5);
+  await page.waitForTimeout(2500); // damping settles
+  expect(await drawsIn(1500), 'still again').toBe(0);
+
+  // auto-rotation needs every frame
+  await page.evaluate(() => postMessage({ type: 'mcr:set', auto_rotate: 1 }, '*'));
+  await page.waitForTimeout(300);
+  expect(await drawsIn(1000), 'rotating draws continuously').toBeGreaterThan(20);
+});
+
+test('an auto-rotating embed scrolled out of view stops drawing', async ({ page, baseURL }) => {
+  await page.addInitScript(countDraws);
+  // a same-origin host page, like the playground (browsers throttle off-screen cross-origin frames themselves)
+  await page.route(`${baseURL}/scroll-host.html`, (route) => route.fulfill({ contentType: 'text/html', body: `
+    <iframe id="f" width="300" height="300" src="${baseURL}/embed/?item=diamond_sword"></iframe>
+    <div style="height: 3000px"></div>
+  ` }));
+  await page.goto(`${baseURL}/scroll-host.html`);
+  const embed = page.frameLocator('#f');
+  await embed.locator('canvas').waitFor();
+  const frame = page.frames().find((f) => f.url().includes('/embed/'))!;
+  await frame.waitForFunction(() => (window as any).draws > 20, null, { timeout: 30_000 }); // rotating
+  await page.evaluate(() => window.scrollTo(0, 2000));
+  await page.waitForTimeout(500);
+  const d0 = await frame.evaluate(() => (window as any).draws);
+  await page.waitForTimeout(1000);
+  expect((await frame.evaluate(() => (window as any).draws)) - d0, 'out of view: no frames').toBe(0);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(500);
+  const d1 = await frame.evaluate(() => (window as any).draws);
+  await page.waitForTimeout(500);
+  expect((await frame.evaluate(() => (window as any).draws)) - d1, 'back in view: rotating again').toBeGreaterThan(10);
+});

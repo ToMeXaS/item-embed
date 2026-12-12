@@ -4,7 +4,7 @@ import { buildSceneObject } from '../scene/scene-backdrop';
 import { loadAtlasTexture } from '../scene/texture';
 import { disposeObject } from '../scene/dispose';
 import { ItemView } from '../scene/view';
-import { applySet, meshUrl, parseEmbedParams, playerMeshUrl, type EmbedParams } from './params';
+import { applySet, meshUrl, needsReload, parseEmbedParams, playerMeshUrl, type EmbedParams } from './params';
 import { isInbound, post } from './protocol';
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
@@ -101,8 +101,7 @@ window.addEventListener('message', (event) => {
     case 'mcr:set': {
       const next = applySet(params, msg);
       view.setOptions({ bg: next.bg, lighting: next.lighting, autoRotate: next.autoRotate });
-      const keys = ['item', 'components', 'pack', 'display', 'glint', 'use', 'view', 'skin', 'model'] as const;
-      const reload = keys.some((k) => next[k] !== params[k]) || JSON.stringify(next.slots) !== JSON.stringify(params.slots);
+      const reload = needsReload(params, next);
       params = next;
       setupUi();
       if (reload) void load(params);

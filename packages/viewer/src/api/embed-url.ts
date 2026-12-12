@@ -1,4 +1,5 @@
 import { buildComponents, DEFAULT_OPTIONS, type ItemOptions } from './item-options';
+import type { SetMessage } from '../embed/params';
 
 export const SLOTS = ['helmet', 'chestplate', 'leggings', 'boots', 'mainhand', 'offhand'] as const;
 export type Slot = (typeof SLOTS)[number];
@@ -85,4 +86,33 @@ export function embedUrl(origin: string, s: PlaygroundState): string {
   if (BG_HEX[s.bg]) q.set('bg', BG_HEX[s.bg]!);
   if (!s.rotate) q.set('auto_rotate', '0');
   return `${origin}/embed/?${q}`;
+}
+
+/**
+ * The state as one mcr:set message, so the embed changes in place: no reload of the page, its script or its WebGL
+ * context. Every parameter is sent, defaults included, because the embed keeps what a message leaves out; the result
+ * is what loading embedUrl() fresh would show.
+ */
+export function setMessage(s: PlaygroundState): SetMessage {
+  const player = s.view === 'player';
+  const msg: SetMessage = {
+    type: 'mcr:set',
+    pack: s.pack.id,
+    view: s.view,
+    components: player ? '' : componentsOf(s.item),
+    display: player ? 'gui' : s.display,
+    form: player ? '2d' : s.form,
+    skin: player ? s.skin.trim() : '',
+    model: player ? s.model : 'auto',
+    bg: BG_HEX[s.bg] ?? 'transparent',
+    auto_rotate: s.rotate ? 1 : 0,
+  };
+  if (!player) msg.item = s.item.item;
+  for (const slot of SLOTS) {
+    const t = s.slots[slot];
+    const worn = player && t.item;
+    msg[slot] = worn ? t.item : '';
+    msg[`${slot}_components`] = worn ? componentsOf(t) : '';
+  }
+  return msg;
 }

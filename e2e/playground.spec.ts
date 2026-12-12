@@ -7,13 +7,40 @@ test.skip(!existsSync(`.cache/vanilla-${MC_VERSION}/assets/minecraft/items`), 'r
 
 test('picking an item from the inventory grid updates the preview and the embed code', async ({ page }) => {
   await page.goto('/api');
+  await expect(page.locator('#log')).toContainText('"type":"mcr:loaded"', { timeout: 30_000 }); // the first item is up
   await page.selectOption('#pack-select', 'fixtures');
-  await expect(page.locator('#pack-status')).toContainText('from this pack');
+  await expect(page.locator('#pack-status')).toContainText('from this pack', { timeout: 30_000 });
   await page.locator('#grid button[data-id="zf:packed_cube"]').click();
   await expect(page.locator('#picked-id')).toHaveText('zf:packed_cube');
   await expect(page.locator('#snippet')).toContainText('pack=fixtures&item=zf%3Apacked_cube');
-  await expect(page.locator('#frame')).toHaveAttribute('src', /item=zf%3Apacked_cube/);
   await expect(page.locator('#log')).toContainText('"type":"mcr:loaded","item":"zf:packed_cube"', { timeout: 30_000 });
+  // changed in place (mcr:set): the embed page, its script and WebGL context were not loaded again
+  await expect(page.locator('#log li', { hasText: '"type":"mcr:ready"' })).toHaveCount(1);
+});
+
+test('the preview starts loading at once, not after the item list', async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  await page.route('**/api/items*', async (route) => {
+    await held; // the item list (and its 240 icons) take as long as the test likes
+    await route.continue();
+  });
+  await page.goto('/api');
+  await expect(page.locator('#log')).toContainText('"type":"mcr:loaded","item":"minecraft:diamond_sword"', { timeout: 30_000 });
+  release();
+  await expect(page.locator('#pack-status')).not.toContainText('Loading');
+});
+
+test('picking an item only moves the selection: the grid is not rebuilt', async ({ page }) => {
+  await page.goto('/api');
+  const buttons = page.locator('#grid button[data-id]');
+  await buttons.nth(40).waitFor();
+  // tag a slot element: a rebuilt grid would have a fresh one without the tag
+  await buttons.nth(3).evaluate((b) => ((b as any).kept = true));
+  await buttons.nth(40).click();
+  await expect(buttons.nth(40)).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#grid button[aria-selected="true"]')).toHaveCount(1);
+  expect(await buttons.nth(3).evaluate((b) => (b as any).kept === true)).toBe(true);
 });
 
 test('a link can choose the pack, and choosing one updates the link', async ({ page }) => {
@@ -74,10 +101,11 @@ test('armour can be shown in 3D; items without a 3D form hide the toggle', async
   await page.locator('#grid button[data-id="minecraft:diamond_chestplate"]').click();
   await page.locator('#options-toggle').click();
   await expect(page.locator('#form-field')).toBeVisible();
+  const loaded = page.locator('#log li', { hasText: '"type":"mcr:loaded","item":"minecraft:diamond_chestplate"' });
+  await expect(loaded).toHaveCount(1, { timeout: 30_000 });
   await page.locator('[data-form="3d"]').click();
   await expect(page.locator('#snippet')).toContainText('form=3d');
-  await expect(page.locator('#frame')).toHaveAttribute('src', /form=3d/);
-  await expect(page.locator('#log')).toContainText('"type":"mcr:loaded","item":"minecraft:diamond_chestplate"', { timeout: 30_000 });
+  await expect(loaded, 'the 3D form is loaded').toHaveCount(2, { timeout: 30_000 });
   await page.fill('#search', 'stick');
   await page.locator('#grid button[data-id="minecraft:stick"]').click();
   await expect(page.locator('#form-field')).toBeHidden();
@@ -191,7 +219,6 @@ test('boats and doors have a 3D form in the playground', async ({ page }) => {
     const loadsBefore = (((await page.locator('#log').textContent()) ?? '').split(loaded).length - 1);
     await toggle.click();
     await expect(page.locator('#snippet')).toContainText('form=3d');
-    await expect(page.locator('#frame')).toHaveAttribute('src', /form=3d/);
     await expect.poll(async () => ((await page.locator('#log').textContent()) ?? '').split(loaded).length - 1, { timeout: 30_000 }).toBeGreaterThan(loadsBefore);
     await expect(page.locator('#log')).not.toContainText('NO_3D_FORM');
   }

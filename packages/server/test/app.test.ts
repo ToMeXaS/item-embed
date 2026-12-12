@@ -119,6 +119,41 @@ describe('static viewer wiring', () => {
     expect((await a.inject('/embed/')).statusCode).toBe(200);
   });
 
+  it('caches hashed build assets for good and compresses text (low-end clients load less)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mcr-viewer-'));
+    mkdirSync(join(dir, 'api'));
+    mkdirSync(join(dir, 'embed'));
+    mkdirSync(join(dir, 'assets'));
+    writeFileSync(join(dir, 'api/index.html'), `<html>${'api '.repeat(500)}</html>`);
+    writeFileSync(join(dir, 'embed/index.html'), '<html>embed</html>');
+    writeFileSync(join(dir, 'assets/embed-Ab12Cd34.js'), `export const x = "${'three '.repeat(2000)}";`);
+    const a = buildApp({ registry: new PackRegistry(fixturePack()), viewerDir: dir });
+    await a.ready();
+    const gz = { 'accept-encoding': 'gzip' };
+
+    // Vite names these by content hash: a new build is a new URL, so they never need revalidating
+    const js = await a.inject({ url: '/assets/embed-Ab12Cd34.js', headers: gz });
+    expect(js.statusCode).toBe(200);
+    expect(js.headers['cache-control']).toBe('public, max-age=31536000, immutable');
+    expect(js.headers['content-encoding']).toBe('gzip');
+    // pages keep their names across builds: always revalidated
+    const page = await a.inject({ url: '/api', headers: gz });
+    expect(page.headers['cache-control']).not.toContain('immutable');
+    expect(page.headers['content-encoding']).toBe('gzip');
+    const embed = await a.inject('/embed/');
+    expect(embed.headers['cache-control']).not.toContain('immutable');
+  });
+
+  it('compresses JSON API answers, not PNG icons', async () => {
+    const gz = { 'accept-encoding': 'gzip' };
+    const mesh = await app().inject({ url: '/api/item/minecraft:stick/mesh', headers: gz });
+    expect(mesh.headers['content-encoding']).toBe('gzip');
+    expect(mesh.headers.etag).toMatch(/^"[0-9a-f]{16}"$/); // still revalidated by ETag
+    const icon = await app().inject({ url: '/api/item/minecraft:stick/icon.png', headers: gz });
+    expect(icon.statusCode).toBe(200);
+    expect(icon.headers['content-encoding']).toBeUndefined(); // PNG is compressed already
+  });
+
   it('uses the first value of a repeated query param instead of failing with 500', async () => {
     const res = await app().inject('/api/item/stick/mesh?components=%7Bdamage%3A1%7D&components=zzz');
     expect(res.statusCode).toBe(200);
