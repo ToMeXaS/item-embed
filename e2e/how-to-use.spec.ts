@@ -13,6 +13,19 @@ async function brokenCode(page: Page, selector: string): Promise<string[]> {
   return els.evaluateAll((list) => list.filter((el) => el.getClientRects().length > 1).map((el) => el.textContent ?? ''));
 }
 
+// the playground fills the first screen: the guide starts below it, one scroll (or the top bar's link) away
+for (const size of [{ width: 1366, height: 768 }, { width: 1440, height: 900 }, { width: 1920, height: 1080 }, { width: 2560, height: 1440 }, { width: 390, height: 844 }]) {
+  test(`the guide is out of sight on the playground's screen, below it (${size.width}x${size.height})`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto('/api');
+    await page.locator('#grid button').first().waitFor();
+    await expect(page.locator('#reference')).not.toBeInViewport();
+    await expect(page.locator('#reference')).toBeVisible(); // still on the page: scrolling reaches it
+    await page.locator('.topnav a[href="#how-to-use"]').click();
+    await expect(page.locator('#how-to-use')).toBeInViewport();
+  });
+}
+
 for (const vp of WIDTHS) {
   test.describe(`how to use (${vp.name})`, () => {
     test.use({ viewport: { width: vp.width, height: vp.height } });

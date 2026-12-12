@@ -54,6 +54,14 @@ a { color: var(--accent); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 [hidden] { display: none !important; }
 
+/* The first screen: the top bar and the playground fill the window (at least), so the guide below is out of sight
+   until scrolled to; a quiet link at the bottom points down to it. */
+.screen { display: flex; flex-direction: column; min-height: 100vh; min-height: 100svh; }
+.screen > .topbar, .screen > .app { width: 100%; }
+.screen > .app { flex: 1 0 auto; }
+.scroll-cue { align-self: center; display: inline-flex; align-items: center; gap: 6px; margin: 0 0 18px; padding: 6px 14px; border-radius: 999px; color: var(--muted); font-size: 0.9rem; font-weight: 700; text-decoration: none; }
+.scroll-cue:hover { color: var(--ink); background: var(--panel); }
+
 /* Header */
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; max-width: 1360px; margin: 0 auto; padding: 20px 24px 8px; }
 .brand { display: flex; align-items: center; gap: 14px; }
@@ -86,7 +94,7 @@ input:not([type='checkbox']):not([type='range']):not([type='color']), select, te
 input:focus, select:focus, textarea:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
 textarea { resize: vertical; }
 
-.app { display: grid; grid-template-columns: minmax(340px, 420px) minmax(0, 1fr); gap: 24px; align-items: start; max-width: 1360px; margin: 0 auto; padding: 16px 24px 48px; }
+.app { display: grid; grid-template-columns: minmax(340px, 420px) minmax(0, 1fr); gap: 24px; align-items: start; max-width: 1360px; margin: 0 auto; padding: 16px 24px 32px; }
 .controls { display: grid; gap: 14px; }
 .group { margin: 0; border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius); padding: 14px 16px 16px; display: grid; gap: 10px; box-shadow: var(--shadow); min-width: 0; }
 .group legend { float: left; width: 100%; padding: 0; margin-bottom: 2px; font-weight: 700; font-size: 1rem; }
