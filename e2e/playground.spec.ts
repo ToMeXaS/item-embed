@@ -100,6 +100,35 @@ test('a pack chosen while the first item list is still loading is not overwritte
   await expect(page.locator('#pack-status')).toContainText('from this pack');
 });
 
+test('player tab: clicking the equipped item again takes it off; the item tab keeps its item', async ({ page }) => {
+  await page.goto('/api');
+  await expect(page.locator('#log')).toContainText('"type":"mcr:loaded"', { timeout: 30_000 });
+  await page.locator('[data-view="player"]').click(); // the chest slot is selected
+  await search(page, 'iron_chestplate');
+  const slot = page.locator('#grid button[data-id="minecraft:iron_chestplate"]');
+  await slot.click();
+  await expect(slot).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#snippet')).toContainText('chestplate=iron_chestplate');
+  await expect(page.locator('#clear-slot')).toBeVisible();
+
+  await slot.click(); // again: off
+  await expect(slot).toHaveAttribute('aria-selected', 'false');
+  await expect(page.locator('#snippet')).not.toContainText('chestplate=');
+  await expect(page.locator('#picked-id')).toHaveText('Empty: pick an item below');
+  await expect(page.locator('#clear-slot')).toBeHidden();
+  await slot.click(); // and on again
+  await expect(page.locator('#snippet')).toContainText('chestplate=iron_chestplate');
+
+  // the item tab always shows an item: a second click keeps it
+  await page.locator('[data-view="item"]').click();
+  await search(page, 'stick');
+  const stick = page.locator('#grid button[data-id="minecraft:stick"]');
+  await stick.click();
+  await stick.click();
+  await expect(stick).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#snippet')).toContainText('item=stick');
+});
+
 test('picking an item only moves the selection: the grid is not rebuilt', async ({ page }) => {
   await page.goto('/api');
   const buttons = page.locator('#grid button[data-id]');

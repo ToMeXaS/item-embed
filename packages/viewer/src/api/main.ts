@@ -219,6 +219,11 @@ $('grid').addEventListener('click', (e) => {
   const button = (e.target as HTMLElement).closest('button[data-id]') as HTMLButtonElement | null;
   if (!button) return;
   const t = target();
+  // in the player tab the slot's own item, clicked again, comes off (the item tab always shows an item)
+  if (state.view === 'player' && t.item && entryOf(t) === button.dataset.id) {
+    clearSlot();
+    return;
+  }
   const wasVariant = variants.has(entryOf(t));
   const variant = variants.get(button.dataset.id!);
   const id = variant ? variant.item : button.dataset.id!;
@@ -356,13 +361,15 @@ $('display').addEventListener('input', () => {
   state.display = $<HTMLSelectElement>('display').value;
   update();
 });
-$('clear-slot').addEventListener('click', () => {
+/** Empties the player slot being edited (its Remove button, or its item clicked again in the grid). */
+function clearSlot() {
   state.slots[activeSlot] = { item: '', options: { ...DEFAULT_OPTIONS }, advanced: null };
+  markSelected();
   renderTarget();
   renderSlotTabs();
-  renderGrid();
   update();
-});
+}
+$('clear-slot').addEventListener('click', clearSlot);
 
 const fillSelect = (id: string, values: string[]) =>
   $(id).append(...values.map((v) => new Option(v.replace(/_/g, ' '), v)));
