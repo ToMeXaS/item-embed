@@ -337,6 +337,54 @@ async function embedPixels(page: Page): Promise<{ grey: number; opaque: number }
   });
 }
 
+/** Pixels of the diamond sword's teal in the embed's canvas (the scene here is grey stone, the page backdrop CSS). */
+async function tealPixels(page: Page): Promise<number> {
+  const frame = page.frames().find((f) => f.url().includes('/embed/'));
+  if (!frame) throw new Error('embed frame not found');
+  return frame.evaluate(() => {
+    const src = document.getElementById('view') as HTMLCanvasElement;
+    const c = document.createElement('canvas');
+    c.width = src.width;
+    c.height = src.height;
+    const ctx = c.getContext('2d')!;
+    ctx.drawImage(src, 0, 0);
+    const d = ctx.getImageData(0, 0, c.width, c.height).data;
+    let teal = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && d[i + 1] > d[i] + 40 && d[i + 2] > d[i] + 40) teal++;
+    return teal;
+  });
+}
+
+test('a wall of the scene between the camera and the item hides the item; one behind it does not', async ({ page, request }) => {
+  const { schemV3 } = await import('../packages/core/test/scene/nbt-writer');
+  // 5 wide, 5 high, 3 deep; the origin (where the item is) is the middle cell. A 5x5 stone wall fills one z layer:
+  // z = 2 is a block in front of the item (towards the camera, which looks down -z), z = 0 a block behind it.
+  const wall = (z: number) => schemV3({
+    size: [5, 5, 3], palette: ['minecraft:air', 'minecraft:stone'], offset: [-2, -2, -1],
+    data: Array.from({ length: 5 * 5 * 3 }, (_, i) => (Math.floor(i / 5) % 3 === z ? 1 : 0)), // i = x + z*5 + y*15
+  });
+  for (const [name, z] of [['wall-front', 2], ['wall-behind', 0]] as const) {
+    const res = await request.put(`/api/packs/uploads/scenes/${name}`, {
+      data: Buffer.from(wall(z)),
+      headers: { authorization: 'Bearer e2e-upload-token', 'content-type': 'application/octet-stream' },
+    });
+    expect(res.status()).toBe(200);
+  }
+
+  await page.goto('/api?pack=uploads');
+  await search(page, 'diamond_sword');
+  await page.locator('#grid button[data-id="minecraft:diamond_sword"]').click();
+  await expect(page.locator('#scene-pick')).toBeVisible();
+  await expect.poll(() => tealPixels(page), { timeout: 30_000 }).toBeGreaterThan(500); // the sword, on its own
+
+  await page.selectOption('#scene-select', 'wall-behind');
+  await page.waitForTimeout(1500);
+  expect(await tealPixels(page), 'a wall behind the item leaves it in view').toBeGreaterThan(500);
+
+  await page.selectOption('#scene-select', 'wall-front');
+  await expect.poll(() => tealPixels(page), { timeout: 30_000, message: 'a wall in front hides the item' }).toBe(0);
+});
+
 test('an uploaded schematic is drawn behind the item when picked as the scene', async ({ page, request }) => {
   const { schemV3 } = await import('../packages/core/test/scene/nbt-writer');
   // a 9x9 stone floor directly under the item: the origin is the middle cell of the empty top layer

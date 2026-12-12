@@ -303,12 +303,15 @@ export class ItemView {
   }
 
   /**
-   * The backdrop first, with its own far plane, then (depth cleared) the item exactly as before: the item keeps its
-   * depth range (see render-config.ts) and is never hidden inside the build. Both share the camera's position,
-   * orbit and view offset.
+   * With a scene, the build and the item share one depth buffer and one projection: the camera's own (position, orbit,
+   * view offset, near plane) with the far plane pushed out to the build. The build's walls then hide the item where
+   * they are in front of it. Depth precision is set by the near plane, so the item's coplanar faces stay apart (see
+   * render-config.ts). Order: the build's solid faces, the item, then the build's translucent faces (glass, water),
+   * which don't write depth, so the item shows through them.
    */
   private renderFrame(): void {
-    if (!this.backdropObject) {
+    const build = this.backdropObject;
+    if (!build) {
       this.renderer.autoClear = true;
       this.renderer.render(this.scene, this.camera);
       return;
@@ -318,9 +321,13 @@ export class ItemView {
     this.backdropCamera.copy(this.camera);
     this.backdropCamera.far = this.backdropFar;
     this.backdropCamera.updateProjectionMatrix();
+    const layer = (name: string) => build.children.forEach((c) => (c.visible = c.name === name));
+    layer('scene-opaque');
     this.renderer.render(this.backdrop, this.backdropCamera);
-    this.renderer.clearDepth();
-    this.renderer.render(this.scene, this.camera);
+    this.renderer.render(this.scene, this.backdropCamera);
+    layer('scene-translucent');
+    this.renderer.render(this.backdrop, this.backdropCamera);
+    build.children.forEach((c) => (c.visible = true));
   }
 
   private resize(): void {

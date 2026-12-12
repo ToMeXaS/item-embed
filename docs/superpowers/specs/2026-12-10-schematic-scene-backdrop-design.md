@@ -191,11 +191,14 @@ untinted, with one warning per block.
   - Scale: one block = one world unit, the same size as the item's 16-unit model cube.
   - Position: the origin block's centre is at the orbit centre.
   - The scene is aligned to world axes. It is not turned by the item's display transform.
-- `ItemView.setScene(group | null)` draws the scene in its own pass before the item: clear, draw the scene with a
-  far plane fitted to its bounds, clear depth, draw the item as today.
-  - The item's depth range is unchanged, so its coplanar-face handling still holds.
-  - The item is never hidden inside walls.
-  - The view offset and orbit apply to both passes, because they share the camera's projection and position.
+- `ItemView.setScene(group | null)` draws the scene and the item into one depth buffer, through one projection: the
+  camera's own, with the far plane pushed out to the scene's bounds.
+  - Order: the scene's solid faces, then the item, then the scene's translucent faces (no depth write), so the item
+    shows through glass and water.
+  - The scene's walls hide the item (or player) where they are in front of it. (Changed 2026-12-13; at first the
+    item was drawn on top after a depth clear, so it showed through walls.)
+  - The near plane is unchanged, and depth precision depends on it, so the item's coplanar-face handling still holds.
+  - The view offset and orbit apply to every pass, because they share the camera's projection and position.
 - Disposal follows `scene/dispose.ts`: the old scene is freed when the selection changes or the embed unloads.
 - Failures are posted as `mcr:error` with code `SCENE`, and the playground's console panel shows them. The item
   stays visible.
