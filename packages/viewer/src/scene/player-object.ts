@@ -24,7 +24,10 @@ export function buildPlayerObject(mesh: PlayerMeshJson, atlas: THREE.Texture, he
     const group = new THREE.Group();
     group.name = `part:${part.name}`;
     group.userData.glint = part.glint;
-    const material = new THREE.MeshLambertMaterial({ map: atlas, vertexColors: true, alphaTest: 0.1 });
+    // Worn equipment (parts named "<slot>:<layer>:…") is drawn from both sides, as the game's armorCutoutNoCull does:
+    // an elytra paints only its outer face, which the game shows from the front too, through the clear inside.
+    const equipment = /^(helmet|chestplate|leggings|boots):/.test(part.name);
+    const material = new THREE.MeshLambertMaterial({ map: atlas, vertexColors: true, alphaTest: 0.1, side: equipment ? THREE.DoubleSide : THREE.FrontSide });
     group.add(new THREE.Mesh(quadsToGeometry(part.quads, part.pivot), material));
     bone.add(group);
   }

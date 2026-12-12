@@ -40,6 +40,14 @@ describe('buildPlayerObject', () => {
     expect(root.getObjectByName('bone:arm_r')!.position.toArray()).toEqual([-5 / 16, 22 / 16, 0]);
   });
 
+  it('draws worn equipment from both sides, like the game (armorCutoutNoCull); the skin from the front only', () => {
+    const material = (name: string) => ((root.getObjectByName(name)!.children[0] as THREE.Mesh).material as THREE.Material);
+    // an elytra paints only its outer face: from the front the game shows that face's back, through the clear inside
+    expect(material('part:helmet:humanoid:0:head').side).toBe(THREE.DoubleSide);
+    expect(material('part:head').side).toBe(THREE.FrontSide);
+    expect(material('part:arm_r').side).toBe(THREE.FrontSide);
+  });
+
   /** Where an object is in the player's space (the root's), as its matrix's translation. */
   const inPlayer = (r: THREE.Object3D, obj: THREE.Object3D) => {
     r.updateMatrixWorld(true);
