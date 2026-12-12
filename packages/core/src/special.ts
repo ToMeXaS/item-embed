@@ -101,6 +101,42 @@ const HEADS: Record<string, { model: string; texture: string; overrides?: PartOv
   piglin: { model: 'piglin_head', texture: 'minecraft:entity/piglin/piglin', overrides: { left_ear: { zRot: -0.7 }, right_ear: { zRot: 0.7 } } },
 };
 
+/**
+ * The skull model a `head` or `player_head` special node draws: the model, its texture and its resting pose; undefined
+ * for other types (and unknown kinds). PlayerHeadSpecialRenderer: the humanoid skull with the owner's skin; without one
+ * (profiles are not resolved), the default (Steve).
+ */
+function headModel(node: Record<string, unknown>, components: Components, warnings: Warning[]): { model: string; texture: string; overrides?: PartOverrides } | undefined {
+  switch (stripNs(String(node.type ?? ''))) {
+    case 'head': {
+      const head = HEADS[String(node.kind ?? '')];
+      if (!head) return undefined;
+      const texture = typeof node.texture === 'string' ? entityTexture('entity', node.texture, '') : head.texture;
+      return { ...head, texture };
+    }
+    case 'player_head':
+      if (components.profile) {
+        warnings.push({ code: 'SKIN_FALLBACK', message: `player head skins are not resolved; showing the default skin${components.profile.name ? ` instead of ${components.profile.name}'s` : ''}` });
+      }
+      return { model: 'skull_humanoid', texture: 'minecraft:entity/player/wide/steve' };
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * A skull worn on a player's head (CustomHeadLayer, 26.4): from the head bone, scaled 1.1875 and drawn as-is
+ * (SkullBlockRenderer.submitSkull adds nothing). `toPlayer` maps the game's model space at the head bone (blocks,
+ * y down, facing -z) into the player's; quads come out in the player's pixels. Undefined for special models that
+ * aren't heads.
+ */
+export function wornHeadSolids(node: Record<string, unknown>, components: Components, toPlayer: Mat4): SpecialResult | undefined {
+  const warnings: Warning[] = [];
+  const head = headModel(node, components, warnings);
+  if (!head) return undefined;
+  return { solids: modelSolids(head.model, multiply(toPlayer, S(1.1875, 1.1875, 1.1875)), head.texture, head.overrides), warnings };
+}
+
 const dyeColor = (name: unknown, fallback = 'white') => DYE_COLORS[stripNs(String(name ?? fallback))] ?? DYE_COLORS[fallback];
 const MAX_PATTERN_LAYERS = 16; // BannerRenderer.submitPatterns draws at most 16
 
@@ -146,19 +182,12 @@ export function specialSolids(node: Record<string, unknown>, components: Compone
         lid: { y: 24 - openness * 0.5 * 16, yRot: openness * 270 * DEG },
       }));
     }
-    case 'head': {
-      // SkullBlockRenderer.submitSkull: the model at its resting pose (dragon jaw, piglin ears), no turn of its own
-      const head = HEADS[String(node.kind ?? '')];
-      if (!head) return undefined;
-      const texture = typeof node.texture === 'string' ? entityTexture('entity', node.texture, '') : head.texture;
-      return done(modelSolids(head.model, none, texture, head.overrides));
-    }
+    case 'head':
     case 'player_head': {
-      // PlayerHeadSpecialRenderer: the humanoid skull with the owner's skin; without one, the default (Steve)
-      if (components.profile) {
-        warnings.push({ code: 'SKIN_FALLBACK', message: `player head skins are not resolved; showing the default skin${components.profile.name ? ` instead of ${components.profile.name}'s` : ''}` });
-      }
-      return done(modelSolids('skull_humanoid', none, 'minecraft:entity/player/wide/steve'));
+      // SkullBlockRenderer.submitSkull: the model at its resting pose (dragon jaw, piglin ears), no turn of its own
+      const head = headModel(node, components, warnings);
+      if (!head) return undefined;
+      return done(modelSolids(head.model, none, head.texture, head.overrides));
     }
     case 'banner': {
       // BannerRenderer.submitBanner: pole and bar in wood, then the flag's layers.
