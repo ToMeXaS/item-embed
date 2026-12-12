@@ -12,6 +12,7 @@ import { CAMERA, RENDERER } from './render-config';
 import { modelPointAt, pointerNdc } from './cursor-zoom';
 import { clampOffset, draggedOffset, offsetKeeping, offsetLimit, type ViewOffset } from './view-offset';
 import { createFrameLoop, type FrameLoop } from './frame-loop';
+import { sceneOffsetY } from './scene-backdrop';
 
 export interface ViewOptions { bg: string; lighting: 'item' | 'studio'; autoRotate: number }
 export type GlintMode = 'auto' | 'on' | 'off';
@@ -128,6 +129,7 @@ export class ItemView {
     this.displayRoot.add(item);
     if (this.mode === 'player') {
       this.mode = 'item';
+      this.placeBackdrop();
       this.resetView();
     } else {
       this.setOffset({ x: 0, y: 0 }); // a new item starts in the middle, at the user's angle and distance
@@ -154,6 +156,7 @@ export class ItemView {
     this.glints = glints;
     const enteringPlayer = this.mode !== 'player';
     this.mode = 'player';
+    if (enteringPlayer) this.placeBackdrop();
     if (this.guiLight !== 'side') {
       this.guiLight = 'side';
       this.setOptions({});
@@ -205,12 +208,19 @@ export class ItemView {
       disposeObject(this.backdropObject);
     }
     this.backdropObject = obj;
-    if (obj) {
-      this.backdrop.add(obj);
-      const sphere = new THREE.Box3().setFromObject(obj).getBoundingSphere(new THREE.Sphere());
-      this.backdropFar = sphere.center.length() + sphere.radius + CAMERA.maxDistance + 1;
-    }
+    if (obj) this.backdrop.add(obj);
+    this.placeBackdrop();
     this.loop?.invalidate(); // (dispose clears the scene after the loop is gone)
+  }
+
+  /** Puts the scene where the shown thing needs it (a player stands on its ground) and fits the far plane to it. */
+  private placeBackdrop(): void {
+    const obj = this.backdropObject;
+    if (!obj) return;
+    obj.position.y = sceneOffsetY(this.mode);
+    obj.updateMatrixWorld(true);
+    const sphere = new THREE.Box3().setFromObject(obj).getBoundingSphere(new THREE.Sphere());
+    this.backdropFar = sphere.center.length() + sphere.radius + CAMERA.maxDistance + 1;
   }
 
   private readonly onWheel = (e: WheelEvent): void => {

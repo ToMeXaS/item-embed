@@ -33,6 +33,16 @@ export function sceneGeometry(b: SceneBuffersJson): THREE.BufferGeometry {
 }
 
 /**
+ * How far the scene is moved up (+) or down (-) under what is shown. Its origin block is centred on the orbit centre,
+ * so the ground (the origin block's floor, for a //copy made standing there) is at y = -0.5. An item floats at the
+ * centre; a player's feet are at y = -1 (player-object.ts), so for a player the scene drops half a block and the feet
+ * stand on the ground instead of in it. The camera keeps orbiting the player's centre.
+ */
+export function sceneOffsetY(view: 'item' | 'player'): number {
+  return view === 'player' ? -0.5 : 0;
+}
+
+/**
  * The scene as unlit meshes: face shading is baked into the vertex colours, so the item's lights must not touch it.
  * Translucent faces are drawn after the rest without writing depth, like the game's translucent layer.
  */

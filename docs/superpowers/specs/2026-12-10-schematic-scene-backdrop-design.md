@@ -189,7 +189,9 @@ untinted, with one warning per block.
 - `scene/scene-backdrop.ts` decodes the wire into one `THREE.Group`: an opaque and a translucent mesh, both
   `MeshBasicMaterial` with vertex colours and `alphaTest: 0.1`.
   - Scale: one block = one world unit, the same size as the item's 16-unit model cube.
-  - Position: the origin block's centre is at the orbit centre.
+  - Position: the origin block's centre is at the orbit centre. In the player view the scene sits half a block lower,
+    so the player's feet stand on the origin block's floor (the ground, for a `//copy` made standing there) instead of
+    half a block into it (`sceneOffsetY`).
   - The scene is aligned to world axes. It is not turned by the item's display transform.
 - `ItemView.setScene(group | null)` draws the scene and the item into one depth buffer, through one projection: the
   camera's own, with the far plane pushed out to the scene's bounds.

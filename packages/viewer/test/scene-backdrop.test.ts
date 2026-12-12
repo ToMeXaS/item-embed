@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { buildSceneObject, sceneGeometry } from '../src/scene/scene-backdrop';
+import { buildSceneObject, sceneGeometry, sceneOffsetY } from '../src/scene/scene-backdrop';
 import type { SceneBuffersJson, SceneMeshJson } from '@mcr/core/wire';
 
 const b64 = (a: Float32Array | Uint8Array) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64');
@@ -37,5 +37,18 @@ describe('buildSceneObject', () => {
     expect(translucent.renderOrder).toBe(1);
     const onlyOpaque = buildSceneObject({ ...mesh, groups: { opaque: oneQuad(), translucent: empty } }, new THREE.Texture());
     expect(onlyOpaque.children).toHaveLength(1);
+  });
+});
+
+describe('sceneOffsetY (where the scene sits under the item or player)', () => {
+  // The scene's origin block is centred on the orbit centre: its floor (the ground, for a //copy made standing there)
+  // is at y = -0.5. The player view draws the player's feet at y = -1 (player-object.ts).
+  const ORIGIN_FLOOR = -0.5;
+  const PLAYER_FEET = -1;
+  it('puts the player\'s feet on the origin block\'s floor, not half a block into the ground', () => {
+    expect(ORIGIN_FLOOR + sceneOffsetY('player')).toBe(PLAYER_FEET);
+  });
+  it('leaves the scene where it is for an item (it floats at the origin block\'s centre)', () => {
+    expect(sceneOffsetY('item')).toBe(0);
   });
 });
