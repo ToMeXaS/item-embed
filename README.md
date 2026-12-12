@@ -82,9 +82,14 @@ The playground's **Scene** dropdown lists the pack's scenes; the chosen one is d
 real block scale, with the schematic's origin (where you stood for `//copy`) on the item. Scenes are a preview
 feature: embed links never include them.
 
-- `PUT /api/packs/<id>/scenes/<name>` — the `.schem` file (`application/octet-stream`), with the pack's upload
-  token. At most 20 MiB and 256 blocks per side.
-- `GET /api/scenes?pack=<id>` — `{ pack, scenes: [{ name, size, blocks }] }`.
+The upload also saves the way you are looking, so in the player view the player looks that way (and in the item
+view the camera does). Stand facing the build when you run the command. To choose a direction instead, add it:
+`/itemembed scene upload spawn north` (`north`, `east`, `south`, `west`, a number of degrees, or `none`).
+
+- `PUT /api/packs/<id>/scenes/<name>[?facing=<degrees>]` — the `.schem` file (`application/octet-stream`), with the
+  pack's upload token. At most 20 MiB and 256 blocks per side. `facing` is Minecraft yaw: 0 south, 90 west,
+  180 north, 270 east.
+- `GET /api/scenes?pack=<id>` — `{ pack, scenes: [{ name, size, blocks, facing? }] }`.
 - `GET /api/scenes/<name>/mesh?pack=<id>` — the scene mesh (gzip/br, ETag).
 
 Not drawn yet: water and lava, grass and leaf tint, chests, beds, signs, banners, heads and other block entities,

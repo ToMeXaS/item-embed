@@ -192,6 +192,10 @@ untinted, with one warning per block.
   - Position: the origin block's centre is at the orbit centre. In the player view the scene sits half a block lower,
     so the player's feet stand on the origin block's floor (the ground, for a `//copy` made standing there) instead of
     half a block into it (`sceneOffsetY`).
+  - Facing (added 2026-12-13): schematics don't record which way the uploader looked, so the plugin sends it
+    (`?facing=`, Minecraft yaw; the player's own by default, or a direction argument). The server stores it with
+    the scene and returns it with the mesh. The viewer turns the scene about the origin: in the player view the
+    player looks that way; in the item view the camera does (`sceneRotationY`).
   - The scene is aligned to world axes. It is not turned by the item's display transform.
 - `ItemView.setScene(group | null)` draws the scene and the item into one depth buffer, through one projection: the
   camera's own, with the far plane pushed out to the scene's bounds.

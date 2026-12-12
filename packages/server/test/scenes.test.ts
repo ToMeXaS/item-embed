@@ -152,3 +152,41 @@ describe('GET /api/scenes and /api/scenes/:name/mesh', () => {
     expect(res.json()).toMatchObject({ code: 'UNKNOWN_SCENE' });
   });
 });
+
+describe('scene facing (the way the uploader was looking, Minecraft yaw: 0 south, 90 west, 180 north, 270 east)', () => {
+  it('is stored with the scene, listed, and sent with its mesh', async () => {
+    const { app, put } = setupScenes();
+    expect((await put('spawn?facing=90', floor)).json()).toMatchObject({ name: 'spawn', facing: 90 });
+    expect((await app.inject('/api/scenes?pack=srv')).json().scenes).toEqual([{ name: 'spawn', size: [2, 1, 1], blocks: 2, facing: 90 }]);
+    expect((await app.inject('/api/scenes/spawn/mesh?pack=srv')).json().facing).toBe(90);
+  });
+
+  it('is turned into 0-360 degrees, to a tenth', async () => {
+    const { put } = setupScenes();
+    expect((await put('a?facing=-90', floor)).json().facing).toBe(270);
+    expect((await put('b?facing=-179.96', floor)).json().facing).toBe(180);
+    expect((await put('c?facing=12.34', floor)).json().facing).toBe(12.3);
+  });
+
+  it('is left out when not given (the scene keeps its own axes)', async () => {
+    const { app, put } = setupScenes();
+    expect((await put('spawn', floor)).json()).not.toHaveProperty('facing');
+    expect((await app.inject('/api/scenes/spawn/mesh?pack=srv')).json()).not.toHaveProperty('facing');
+  });
+
+  it('refuses a facing that is not a number', async () => {
+    const { put, scenes } = setupScenes();
+    const res = await put('spawn?facing=north-ish', floor);
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: 'BAD_SCENE' });
+    expect(scenes.list('srv')).toEqual([]);
+  });
+
+  it('a new facing for the same file is not served from the old mesh', async () => {
+    const { app, put } = setupScenes();
+    await put('spawn?facing=0', floor);
+    expect((await app.inject('/api/scenes/spawn/mesh?pack=srv')).json().facing).toBe(0);
+    await put('spawn?facing=180', floor);
+    expect((await app.inject('/api/scenes/spawn/mesh?pack=srv')).json().facing).toBe(180);
+  });
+});

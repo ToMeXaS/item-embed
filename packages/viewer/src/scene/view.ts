@@ -12,7 +12,7 @@ import { CAMERA, RENDERER } from './render-config';
 import { modelPointAt, pointerNdc } from './cursor-zoom';
 import { clampOffset, draggedOffset, offsetKeeping, offsetLimit, type ViewOffset } from './view-offset';
 import { createFrameLoop, type FrameLoop } from './frame-loop';
-import { sceneOffsetY } from './scene-backdrop';
+import { sceneOffsetY, sceneRotationY } from './scene-backdrop';
 
 export interface ViewOptions { bg: string; lighting: 'item' | 'studio'; autoRotate: number }
 export type GlintMode = 'auto' | 'on' | 'off';
@@ -213,11 +213,15 @@ export class ItemView {
     this.loop?.invalidate(); // (dispose clears the scene after the loop is gone)
   }
 
-  /** Puts the scene where the shown thing needs it (a player stands on its ground) and fits the far plane to it. */
+  /**
+   * Puts the scene where the shown thing needs it (a player stands on its ground), turned to the uploader's facing
+   * (a player looks the way they did; for an item, the camera does), and fits the far plane to it.
+   */
   private placeBackdrop(): void {
     const obj = this.backdropObject;
     if (!obj) return;
     obj.position.y = sceneOffsetY(this.mode);
+    obj.rotation.y = sceneRotationY(this.mode, obj.userData.facing as number | undefined);
     obj.updateMatrixWorld(true);
     const sphere = new THREE.Box3().setFromObject(obj).getBoundingSphere(new THREE.Sphere());
     this.backdropFar = sphere.center.length() + sphere.radius + CAMERA.maxDistance + 1;

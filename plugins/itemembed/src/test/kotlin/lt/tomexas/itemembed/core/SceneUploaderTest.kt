@@ -50,6 +50,16 @@ class SceneUploaderTest {
     }
 
     @Test
+    fun `sends the facing the scene was saved with, and none when there is none`() {
+        uploader().upload("spawn", byteArrayOf(1), facing = 90f)
+        assertEquals("facing=90.0", seen.last().query)
+        uploader().upload("spawn", byteArrayOf(1), facing = 271.25f)
+        assertEquals("facing=271.3", seen.last().query)
+        uploader().upload("spawn", byteArrayOf(1))
+        assertNull(seen.last().query)
+    }
+
+    @Test
     fun `refusals are not retried, server errors are`() {
         statuses.addLast(400)
         val refused = uploader().upload("spawn", byteArrayOf(1))

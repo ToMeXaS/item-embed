@@ -22,8 +22,11 @@ export interface ApiError {
   message: string;
 }
 
-/** One entry of GET /api/scenes. */
-export interface SceneInfoJson { name: string; size: Vec3; blocks: number }
+/**
+ * One entry of GET /api/scenes. `facing`: the way the uploader was looking, in Minecraft yaw degrees (0 south,
+ * 90 west, 180 north, 270 east); absent when the upload didn't say.
+ */
+export interface SceneInfoJson { name: string; size: Vec3; blocks: number; facing?: number }
 
 export type PlayerBone = 'head' | 'body' | 'arm_r' | 'arm_l' | 'leg_r' | 'leg_l' | 'wing_r' | 'wing_l';
 export interface PlayerPartJson { name: string; bone: PlayerBone; pivot: Vec3; quads: MeshQuad[]; glint: boolean }
@@ -59,4 +62,6 @@ export interface SceneMeshJson {
   atlas: { png: string; width: number; height: number };
   groups: { opaque: SceneBuffersJson; translucent: SceneBuffersJson };
   warnings: string[];
+  /** As in SceneInfoJson: the viewer turns the scene so a player looks this way. */
+  facing?: number;
 }
