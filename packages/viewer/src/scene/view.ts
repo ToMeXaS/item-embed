@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { DisplayContext, ItemMeshJson, PlayerMeshJson } from '@mcr/core/wire';
 import { buildItemObject } from './item-object';
-import { buildPlayerObject } from './player-object';
+import { buildPlayerObject, idlePose } from './player-object';
 import { applyDisplay } from './display';
 import { addGlints } from './glint';
 import { buildItemLights } from './lights';
@@ -26,6 +26,8 @@ export class ItemView {
   private readonly displayRoot = new THREE.Group();
   private readonly clock = new THREE.Clock();
   private glints: { update(seconds: number): void }[] = [];
+  /** Run every frame while something is shown (the player's idle arm bob); frames keep coming while there are any. */
+  private animations: ((seconds: number) => void)[] = [];
   private guiLight: 'front' | 'side' = 'side';
   private mode: 'item' | 'player' = 'item';
   /** Draws only when something changed or moves (see frame-loop.ts). */
@@ -87,8 +89,9 @@ export class ItemView {
     const moved = this.controls.update();
     const t = this.clock.getElapsedTime();
     for (const g of this.glints) g.update(t);
+    for (const animate of this.animations) animate(t);
     this.renderFrame();
-    return moved || this.glints.length > 0;
+    return moved || this.glints.length > 0 || this.animations.length > 0;
   }
 
   setOptions(opts: Partial<ViewOptions>): void {
@@ -154,6 +157,8 @@ export class ItemView {
     }
     this.clearItem();
     this.glints = glints;
+    // Minecraft's idle arm bob; a still player for those who ask their system for reduced motion
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.animations = [(t) => idlePose(player, t)];
     const enteringPlayer = this.mode !== 'player';
     this.mode = 'player';
     if (enteringPlayer) this.placeBackdrop();
@@ -314,6 +319,7 @@ export class ItemView {
       disposeObject(old);
     }
     this.glints = [];
+    this.animations = [];
   }
 
   /**

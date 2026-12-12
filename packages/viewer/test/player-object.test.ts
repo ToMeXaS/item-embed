@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { buildPlayerObject } from '../src/scene/player-object';
+import { buildPlayerObject, idlePose } from '../src/scene/player-object';
 import { quadsToGeometry } from '../src/scene/item-object';
 import type { MeshQuad, PlayerMeshJson } from '@mcr/core/wire';
 
@@ -40,20 +40,76 @@ describe('buildPlayerObject', () => {
     expect(root.getObjectByName('bone:arm_r')!.position.toArray()).toEqual([-5 / 16, 22 / 16, 0]);
   });
 
-  it('attaches held items with their matrix', () => {
+  /** Where an object is in the player's space (the root's), as its matrix's translation. */
+  const inPlayer = (r: THREE.Object3D, obj: THREE.Object3D) => {
+    r.updateMatrixWorld(true);
+    const m = new THREE.Matrix4().copy(r.matrixWorld).invert().multiply(obj.matrixWorld);
+    return new THREE.Vector3().setFromMatrixPosition(m).toArray().map((v) => Math.round(v * 1e6) / 1e6);
+  };
+
+  it('attaches held items to their arm bone, where their player-space matrix puts them', () => {
     const held = root.getObjectByName('held:mainhand')!;
     expect(held.matrixAutoUpdate).toBe(false);
-    expect(held.matrix.elements.slice(12, 15)).toEqual([-0.375, 0.75, 0.125]);
+    expect(held.parent!.name).toBe('bone:arm_r'); // so it moves with the arm
+    expect(inPlayer(root, held)).toEqual([-0.375, 0.75, 0.125]);
     expect(held.userData.glint).toBe(true);
     expect(held.children).toHaveLength(1); // the item object
   });
 
-  it('attaches a head item (helmet slot) by its matrix too', () => {
+  it('attaches a head item (helmet slot) to the head bone the same way', () => {
     const withHead: PlayerMeshJson = { ...mesh, held: [...mesh.held, { slot: 'helmet', bone: 'head', matrix: [0.625, 0, 0, 0, 0, 0.625, 0, 0, 0, 0, 0.625, 0, 0, 1.75, 0, 1], mesh: itemMesh }] };
     const r = buildPlayerObject(withHead, new THREE.Texture(), [new THREE.Texture(), new THREE.Texture()]);
     const head = r.getObjectByName('held:helmet')!;
-    expect(head.parent).toBe(r);
-    expect(head.matrix.elements.slice(12, 15)).toEqual([0, 1.75, 0]);
+    expect(head.parent!.name).toBe('bone:head');
+    expect(inPlayer(r, head)).toEqual([0, 1.75, 0]);
     expect(head.userData.glint).toBe(true);
+  });
+});
+
+describe('idlePose (Minecraft\'s idle arm bob, AnimationUtils.bobModelPart)', () => {
+  const withLeft: PlayerMeshJson = { ...mesh, parts: [...mesh.parts, { name: 'arm_l', bone: 'arm_l', pivot: [5, 22, 0], quads: [quad(2)], glint: false }] };
+  const fresh = () => buildPlayerObject(withLeft, new THREE.Texture(), [new THREE.Texture()]);
+  /** The game's bob at `seconds`: zRot (outward) and xRot amounts for the right arm (the left mirrors them). */
+  const bob = (seconds: number) => {
+    const ticks = seconds * 20;
+    return { out: Math.cos(ticks * 0.09) * 0.05 + 0.05, sway: Math.sin(ticks * 0.067) * 0.05 };
+  };
+
+  it('swings both arms outward, away from the body, and mirrored', () => {
+    const r = fresh();
+    for (const t of [0, 0.7, 3.1]) {
+      idlePose(r, t);
+      const right = r.getObjectByName('bone:arm_r')!; // at -x
+      const left = r.getObjectByName('bone:arm_l')!; // at +x
+      // a hand hanging down moves out to its own side: -x for the right arm (negative z turn), +x for the left
+      expect(right.rotation.z).toBeCloseTo(-bob(t).out, 9);
+      expect(left.rotation.z).toBeCloseTo(bob(t).out, 9);
+      expect(right.rotation.x).toBeCloseTo(-left.rotation.x, 9);
+      expect(Math.abs(right.rotation.x)).toBeCloseTo(Math.abs(bob(t).sway), 9);
+    }
+  });
+
+  it('keeps the arms within the game\'s small range (0 to 0.1 rad outward)', () => {
+    const r = fresh();
+    for (let t = 0; t < 30; t += 0.37) {
+      idlePose(r, t);
+      const z = -r.getObjectByName('bone:arm_r')!.rotation.z;
+      expect(z).toBeGreaterThanOrEqual(0);
+      expect(z).toBeLessThanOrEqual(0.1 + 1e-9);
+    }
+  });
+
+  it('moves a held item with its arm', () => {
+    const r = fresh();
+    const held = r.getObjectByName('held:mainhand')!;
+    idlePose(r, 0); // the widest outward swing
+    r.updateMatrixWorld(true);
+    expect(new THREE.Vector3().setFromMatrixPosition(held.matrixWorld).x).toBeLessThan(-0.375); // out, away from the body
+  });
+
+  it('leaves the head and body still', () => {
+    const r = fresh();
+    idlePose(r, 1.3);
+    expect(r.getObjectByName('bone:head')!.rotation.toArray().slice(0, 3)).toEqual([0, 0, 0]);
   });
 });

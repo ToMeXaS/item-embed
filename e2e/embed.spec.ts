@@ -286,6 +286,25 @@ test('a still view draws nothing; dragging and auto-rotation draw', async ({ pag
   expect(await drawsIn(1000), 'rotating draws continuously').toBeGreaterThan(20);
 });
 
+test('a player stands idle like in the game: the arms bob (frames keep coming), unless motion is reduced', async ({ page, baseURL }) => {
+  await page.addInitScript(countDraws);
+  const drawsIn = async (ms: number) => {
+    const d0 = await page.evaluate(() => (window as any).draws);
+    await page.waitForTimeout(ms);
+    return (await page.evaluate(() => (window as any).draws)) - d0;
+  };
+  await page.goto(`${baseURL}/embed/?view=player&auto_rotate=0`);
+  await page.waitForFunction(() => (window as any).draws > 0, null, { timeout: 30_000 });
+  await page.waitForTimeout(500);
+  expect(await drawsIn(1000), 'the idle animation draws').toBeGreaterThan(20);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.reload();
+  await page.waitForFunction(() => (window as any).draws > 0, null, { timeout: 30_000 });
+  await page.waitForTimeout(800);
+  expect(await drawsIn(1500), 'reduced motion: a still player draws nothing').toBe(0);
+});
+
 test('an auto-rotating embed scrolled out of view stops drawing', async ({ page, baseURL }) => {
   await page.addInitScript(countDraws);
   // a same-origin host page, like the playground (browsers throttle off-screen cross-origin frames themselves)
